@@ -3,6 +3,12 @@ name: Coverage
 on:
   push:
     branches: [master, rayforce2]
+  pull_request:
+    branches: [master, rayforce2]
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   coverage:
