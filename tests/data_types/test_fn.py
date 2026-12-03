@@ -113,7 +113,9 @@ def test_fn_fibonacci_with_aggregation():
         },
     )
 
-    fib = Fn("(fn [x] (if (< x 2) 1 (+ (self (- x 1)) (self (- x 2)))))")
+    # `if` chooses per row on a boolean vector (core #1605), so a recursive
+    # lambda applied to a column must map over it.
+    fib = Fn("(fn [xs] (map (fn [x] (if (< x 2) 1 (+ (self (- x 1)) (self (- x 2))))) xs))")
     result = (
         table.select(
             fib_sum=fib.apply(Column("n")).sum(),

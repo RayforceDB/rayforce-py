@@ -177,6 +177,7 @@ markers = [
     "ffi: marks tests that exercise the C FFI layer directly",
     "benchmark: marks benchmark tests (deselect with '-m \"not benchmark\"')",
 ]
+asyncio_default_fixture_loop_scope = "function"
 addopts = [
     "--strict-markers",
     "--strict-config",
