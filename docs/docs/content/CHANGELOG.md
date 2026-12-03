@@ -6,6 +6,34 @@ All notable changes to Rayforce-Py will be documented in this file.
     You can also subscribe for release notifications by joining our [:simple-zulip: Zulip](https://rayforcedb.zulipchat.com/#narrow/channel/549008-Discuss)!
 
 
+## **Unreleased**
+
+### Improvements
+
+- **Rebuilt against Rayforce C core `v3.5.0`**, up from `v3.0.1`, and
+  **`rayforce-q` `2.7.1`**, up from `2.5.0`. See the core's
+  [`v3.0.1...v3.5.0`](https://github.com/RayforceDB/rayforce/compare/v3.0.1...v3.5.0)
+  comparison and the
+  [rayforce-q changelog](https://github.com/RayforceDB/rayforce-q/blob/master/docs/CHANGELOG.md).
+
+### Breaking changes
+
+- `Operation.TIMESTAMP` is removed: the core no longer has a `timestamp`
+  builtin (core #1876). Read the wall clock with `.time.utc` or `.time.local`.
+- `if` now chooses per row on a boolean-vector condition (core #1605). A
+  recursive lambda applied to a whole column with `Fn.apply` no longer
+  terminates; map it over the column inside the lambda instead.
+- Other core changes visible through queries: `median` is `med`, `cond` is
+  removed from queries (nested `if`), an infinity arriving by IPC, the journal
+  or Parquet reads as a null (core #1828), and `within` of mismatched types
+  raises `type` (core #1934).
+
+### Fixes
+
+- The test configuration sets `asyncio_default_fixture_loop_scope`, which
+  newer pytest-asyncio requires when warnings are errors; CI's coverage job
+  failed without it.
+
 ## **`2.4.0`**
 
 ### Improvements

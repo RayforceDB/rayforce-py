@@ -142,7 +142,6 @@ class Operation(enum.StrEnum):
     # Temporal
     DATE = "date"
     TIME = "time"
-    TIMESTAMP = "timestamp"
 
     # I/O
     READ = "read"
