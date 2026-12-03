@@ -29,7 +29,7 @@ Python ORM for RayforceDB, a high-performance columnar database designed for ana
 
 - **Pythonic API** - Chainable, convenient, intuitive and fluent query syntax
 - **High Performance** - One of the fastest solutions available, minimal overhead between Python and RayforceDB runtime via C API
-- **Lightweight** - Core is less than 1 MB footprint
+- **Lightweight** - The core has a footprint of less than 1 MB
 - **0 dependencies** - Library operates without dependencies - pure Python and C
 - **Rapid Development** - Continuously expanding functionality
 
@@ -86,7 +86,7 @@ Python ORM for RayforceDB, a high-performance columnar database designed for ana
 
 ## Installation
 
-Package is available on [PyPI](https://pypi.org/project/rayforce-py/):
+The package is available on [PyPI](https://pypi.org/project/rayforce-py/):
 
 ```bash
 pip install rayforce-py
