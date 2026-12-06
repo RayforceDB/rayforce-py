@@ -30,11 +30,12 @@ pull request it takes is `dev` → `master`, and merging it publishes a version.
 
 ```sh
 make lint    # ruff, mypy and clang-format; this one rewrites files
+make check   # the same linters, changing nothing: what CI runs
 make test    # the test suite
 ```
 
-CI runs the suite with coverage on every pull request, and a pull request merges only
-when it passes.
+CI runs the linters, the suite with coverage on Linux, and the suite again on the oldest
+supported Python and on macOS. A pull request merges only when the required ones pass.
 
 ## What a pull request needs
 

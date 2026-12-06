@@ -8,6 +8,6 @@
 
 ## Checklist
 
-- [ ] `make lint` and `make test` pass, with a test added or changed for a change in behaviour
+- [ ] `make check` and `make test` pass, with a test added or changed for a change in behaviour
 - [ ] The changelog has an entry under `## **Unreleased**`, or the PR carries the `skip-changelog` label (CI, docs, repository upkeep)
 - [ ] A change to the public API says so in the changelog entry, and says whether it breaks existing code
