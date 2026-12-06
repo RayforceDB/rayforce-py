@@ -1,0 +1,21 @@
+name: Feature request
+description: An API the bindings lack, or a change to one they have.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The task, and what stands in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The API you would like to call, as a sketch of code if you have one. Say if the core already exposes it.
+      render: python
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead for now
