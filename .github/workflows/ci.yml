@@ -33,9 +33,11 @@ jobs:
           python-version: '3.14'
           cache: 'pip'
 
-      # mypy reads numpy's types; nothing here needs the compiled extension.
+      # ruff at the version .pre-commit-config.yaml pins: a newer one formats
+      # differently, and the job would fail on code nobody touched. mypy reads
+      # numpy's types; nothing here needs the compiled extension.
       - name: Install the linters
-        run: pip install ruff mypy "numpy>=2.0.0"
+        run: pip install ruff==0.14.9 mypy "numpy>=2.0.0"
 
       - name: Lint
         run: make check
@@ -51,7 +53,7 @@ jobs:
         include:
           - os: ubuntu-latest
             python-version: '3.11'
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.13'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

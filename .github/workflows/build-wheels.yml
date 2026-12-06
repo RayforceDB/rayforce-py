@@ -69,7 +69,7 @@ jobs:
           - os: ubuntu-22.04
             platform: linux
             arch: x86_64
-          - os: macos-14
+          - os: macos-latest
             platform: macos
             arch: arm64
 
@@ -151,19 +151,19 @@ jobs:
             python-version: '3.14'
             platform: linux
             arch: x86_64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.11'
             platform: macos
             arch: arm64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.12'
             platform: macos
             arch: arm64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.13'
             platform: macos
             arch: arm64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.14'
             platform: macos
             arch: arm64
