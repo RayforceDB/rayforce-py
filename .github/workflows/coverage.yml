@@ -1,10 +1,12 @@
 name: Coverage
 
 on:
+  # dev takes the pull requests. master only takes releases, and
+  # build-wheels.yml tests those.
   push:
-    branches: [master, rayforce2]
+    branches: [dev]
   pull_request:
-    branches: [master, rayforce2]
+    branches: [dev]
 
 concurrency:
   group: coverage-${{ github.ref }}

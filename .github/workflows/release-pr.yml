@@ -1,0 +1,45 @@
+name: Release PR
+
+# master takes one kind of pull request: `dev` -> `master`, titled with the
+# version it releases. Merging it starts .github/workflows/build-wheels.yml,
+# which publishes to PyPI, and PyPI never takes the same version twice. So
+# what can be known before the merge is checked here; this check is required
+# on master.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Release version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the pull request is a release of dev
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          if [ "$HEAD_REF" != dev ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            fail "master only takes the dev -> master release pull request; open this one against dev"
+          fi
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)"
+          if [ "$TITLE" != "$version" ]; then
+            fail "the title must be the version being released, '$version' (from pyproject.toml on dev); it is '$TITLE'"
+          fi
+          if git rev-parse -q --verify "refs/tags/$version" > /dev/null; then
+            fail "$version is already released; run 'make release VERSION=...' and merge its pull request into dev first"
+          fi
+          ./scripts/changelog-section.sh "$version" > /dev/null
+          echo "OK: releases $version"

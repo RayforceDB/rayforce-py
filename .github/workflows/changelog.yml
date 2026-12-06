@@ -14,7 +14,9 @@ jobs:
   entry:
     name: Changelog entry
     runs-on: ubuntu-latest
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+    # Not on the `dev` -> `master` release pull request: its entries came with
+    # the pull requests it carries.
+    if: ${{ github.base_ref != 'master' && !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +29,7 @@ jobs:
         run: |
           # Three dots: what the branch changed since it left the base, not what
           # the base gained meanwhile.
-          if git diff --quiet "$BASE...$HEAD" -- docs/docs/content/CHANGELOG.md; then
-            echo "::error::no entry under '## Unreleased' in docs/docs/content/CHANGELOG.md; add one, or label the pull request skip-changelog"
+          if git diff --quiet "$BASE...$HEAD" -- CHANGELOG.md; then
+            echo "::error::no entry under '## **Unreleased**' in CHANGELOG.md; add one, or label the pull request skip-changelog"
             exit 1
           fi

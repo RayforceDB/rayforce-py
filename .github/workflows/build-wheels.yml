@@ -1,17 +1,68 @@
 name: Build and publish wheels
 
 on:
+  # master takes one kind of commit: the merge of a `dev` -> `master` release
+  # pull request, which .github/workflows/release-pr.yml checked. So a push to
+  # master is a release of the version in pyproject.toml.
   push:
-    tags:
-      # Stable: X.Y.Z
-      - '[0-9]+.[0-9]+.[0-9]+'
-      # Pre-release: 2.0.0a1, 2.0.0b1
-      - '[0-9]+.[0-9]+.[0-9]+a[0-9]+'
-      - '[0-9]+.[0-9]+.[0-9]+b[0-9]+'
+    branches: [master]
+  # On the release pull request the wheels are built and tested, and nothing
+  # is published: a wheel that fails shows before the merge, not after it.
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
+  # Checked in seconds before the wheels spend minutes. PyPI never takes the
+  # same version twice, so each of these is a mistake that could not be taken
+  # back.
+  preflight:
+    name: Check the version
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Tags, for the check below.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the version from pyproject.toml
+        id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify setup.py and the package carry the same version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          grep -q "version=\"${VERSION}\"" setup.py || { echo "::error::setup.py is not at ${VERSION}"; exit 1; }
+          grep -q "^version = \"${VERSION}\"$" rayforce/__init__.py || { echo "::error::rayforce/__init__.py is not at ${VERSION}"; exit 1; }
+
+      # The tag is made last, with the GitHub Release. On a push it exists only
+      # on a re-run of a release that got that far, and then on this commit.
+      - name: Verify the version is not released from another commit
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tagged="$(git rev-parse -q --verify "refs/tags/${VERSION}^{commit}" || true)"
+          if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::${VERSION} is already tagged at ${tagged}; master's head ${GITHUB_SHA} carries no new version"
+            exit 1
+          fi
+
+      # The GitHub Release and the announcement are made from this section,
+      # after publishing. Without it they would fail with the wheels already out.
+      - name: Verify the changelog has the version's section
+        run: ./scripts/changelog-section.sh "${{ steps.version.outputs.version }}" > /dev/null
+
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
+    needs: preflight
     strategy:
       matrix:
         include:
@@ -179,10 +230,11 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    needs: test_wheels
+    needs: [preflight, test_wheels]
     runs-on: ubuntu-22.04
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push'
     permissions:
+      # Trusted Publishing: PyPI takes the job's OIDC identity, no token is stored.
       id-token: write
       contents: read
     environment:
@@ -190,15 +242,6 @@ jobs:
       url: https://pypi.org/p/rayforce-py
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-
       - name: Download all wheel artifacts
         uses: actions/download-artifact@v4
         with:
@@ -209,22 +252,51 @@ jobs:
           mkdir -p dist
           find wheels -name "*.whl" -exec cp {} dist/ \;
 
+      # skip-existing: a re-run of a release that stopped after this step
+      # uploads nothing again and goes on to the tag and the announcement.
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+          skip-existing: true
 
-      - name: Extract version from tag
-        id: version
+  # After the wheels are out, so the release never names a version PyPI does
+  # not have. A job of its own: creating a release needs a token that can
+  # write to the repository, and the publishing job should not hold one.
+  github_release:
+    name: GitHub Release and announcement
+    needs: [preflight, publish]
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Creating the release creates the tag, on the release commit: nobody
+      # pushes one. The notes are the changelog section without its heading,
+      # which the release's title already carries. A pre-release version
+      # (2.5.0a1, 2.5.0rc1) makes a pre-release, so it is not shown as latest.
+      # A re-run finds the release and leaves it.
+      - name: Create the tag and the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=${GITHUB_REF#refs/tags/}
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "Extracted version: ${VERSION}"
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "release $VERSION already exists"
+            exit 0
+          fi
+          ./scripts/changelog-section.sh "$VERSION" | tail -n +2 > "$RUNNER_TEMP/notes.md"
+          PRERELEASE=""
+          case "$VERSION" in *[a-z]*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE
 
       - name: Announce release on Zulip
-        if: success()
         env:
-          ZULIP_BOT_TOKEN: ${{ secrets.ZULIP_RELEASES_BOT_TOKEN }}
-        run: |
-          chmod +x scripts/announce-release.sh
-          ./scripts/announce-release.sh "${{ steps.version.outputs.version }}" "${{ secrets.ZULIP_RELEASES_BOT_TOKEN }}"
+          ZULIP_BOT_API_KEY: ${{ secrets.ZULIP_RELEASES_BOT_TOKEN }}
+        run: ./scripts/announce-release.sh "$VERSION"
