@@ -1,0 +1,101 @@
+name: CI
+
+# What the Coverage workflow does not cover: the linters, the oldest supported
+# Python, macOS, and the docs site. Coverage runs the suite on Linux with the
+# newest Python.
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  # weekly.yml calls this on its schedule.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # `make check` is what a contributor runs: the same linters, changing nothing.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+
+      # ruff at the version .pre-commit-config.yaml pins: a newer one formats
+      # differently, and the job would fail on code nobody touched. mypy reads
+      # numpy's types; nothing here needs the compiled extension.
+      - name: Install the linters
+        run: pip install ruff==0.14.9 mypy "numpy>=2.0.0"
+
+      - name: Lint
+        run: make check
+
+  # The two ends the Coverage job leaves out: the oldest Python the package
+  # supports, and macOS, the other platform wheels are published for.
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: '3.11'
+          - os: macos-latest
+            python-version: '3.13'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc clang g++ make
+
+      - name: Build rayforce binaries
+        run: make app
+
+      - name: Install test dependencies
+        run: pip install -e ".[dev,test-plugins]"
+
+      - name: Test
+        run: python -m pytest -m "" -x -q --durations=20 tests/
+
+  # A broken link or include fails here, before the merge; the site itself is
+  # deployed from master by deploy-docs.yml.
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.x'
+
+      - name: Install MkDocs
+        run: pip install -r docs/requirements.txt
+
+      - name: Build the site
+        run: mkdocs build --strict -f docs/mkdocs.yml

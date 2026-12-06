@@ -26,7 +26,7 @@ jobs:
     steps:
       # Tags, for the check below.
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -69,7 +69,7 @@ jobs:
           - os: ubuntu-22.04
             platform: linux
             arch: x86_64
-          - os: macos-14
+          - os: macos-latest
             platform: macos
             arch: arm64
 
@@ -79,12 +79,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -95,7 +95,7 @@ jobs:
           pip install cibuildwheel
 
       - name: Cache cibuildwheel
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .cibw
           key: cibw-${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('pyproject.toml', 'setup.cfg', 'setup.py', 'requirements*.txt') }}
@@ -123,7 +123,7 @@ jobs:
           fi
 
       - name: Upload wheel artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: wheels-${{ matrix.platform }}-${{ matrix.arch }}
           path: wheelhouse/*.whl
@@ -151,19 +151,19 @@ jobs:
             python-version: '3.14'
             platform: linux
             arch: x86_64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.11'
             platform: macos
             arch: arm64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.12'
             platform: macos
             arch: arm64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.13'
             platform: macos
             arch: arm64
-          - os: macos-14
+          - os: macos-latest
             python-version: '3.14'
             platform: macos
             arch: arm64
@@ -172,7 +172,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: false
 
@@ -188,13 +188,13 @@ jobs:
           fi
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
 
       - name: Download wheel artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: wheels-${{ matrix.platform }}-${{ matrix.arch }}
           path: wheels
@@ -243,7 +243,7 @@ jobs:
 
     steps:
       - name: Download all wheel artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: wheels
 
@@ -255,7 +255,7 @@ jobs:
       # skip-existing: a re-run of a release that stopped after this step
       # uploads nothing again and goes on to the tag and the announcement.
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist/
           skip-existing: true
@@ -273,7 +273,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 

@@ -106,6 +106,13 @@ lint:
 	python3 -m mypy rayforce/
 	clang-format -i rayforce/capi/*
 
+# What CI's Lint job runs: the same linters as `lint`, changing nothing.
+check:
+	python3 -m ruff format tests/ rayforce/ benchmark/ --check
+	python3 -m ruff check rayforce/ benchmark/
+	python3 -m ruff check tests/ --select I
+	python3 -m mypy rayforce/
+
 ipython:
 	ipython -i -c "from rayforce import *"
 
