@@ -75,7 +75,10 @@ markdown_extensions:
   - toc:
       permalink: true
   - pymdownx.inlinehilite
-  - pymdownx.snippets
+  # The changelog page includes the repository's CHANGELOG.md, one level up.
+  - pymdownx.snippets:
+      base_path: !relative $config_dir/..
+      check_paths: true
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
