@@ -64,7 +64,7 @@ patch_rayforce_makefile:
 	@printf 'python: $$(LIB_OBJ) $$(PY_OBJ)\n' >> $(EXEC_DIR)/tmp/rayforce-c/Makefile
 	@printf '\t$$(CC) -shared -o $(LIBNAME) $$(CFLAGS) $$(LIB_OBJ) $$(PY_OBJ) $$(LIBS) $$(LDFLAGS) $(SHARED_COMPILE_FLAGS)\n' >> $(EXEC_DIR)/tmp/rayforce-c/Makefile
 
-clean:
+clean: ## Remove the build, the caches and the cloned sources
 	@echo "🧹 Cleaning cache and generated files..."
 	@cd $(EXEC_DIR) && rm -rf \
 		rayforce/_rayforce_c.so  \
@@ -91,15 +91,15 @@ rayforce_binaries:
 	@cp tmp/rayforce-c/rayforce rayforce/bin/rayforce
 	@chmod +x rayforce/bin/rayforce
 
-app: pull_rayforce_from_github pull_rayforce_q patch_rayforce_makefile rayforce_binaries
+app: pull_rayforce_from_github pull_rayforce_q patch_rayforce_makefile rayforce_binaries ## Clone the pinned core and rayforce-q and build the extension and the rayforce binary
 
-test:
+test: ## Run the test suite
 	python3 -u -m pytest -x -vv tests/
 
-test-cov:
+test-cov: ## Run the suite, the slow tests too, with a coverage report
 	python3 -u -m pytest -m "" -x -vv --durations=20 --cov=rayforce --cov-report=term-missing --cov-report=html tests/
 
-lint:
+lint: ## Format and lint: ruff, mypy, clang-format (rewrites files)
 	python3 -m ruff format tests/ rayforce/ benchmark/
 	python3 -m ruff check rayforce/ benchmark/ --fix
 	python3 -m ruff check tests/ --fix --select I
@@ -107,24 +107,24 @@ lint:
 	clang-format -i rayforce/capi/*
 
 # What CI's Lint job runs: the same linters as `lint`, changing nothing.
-check:
+check: ## The same linters, changing nothing: what CI runs
 	python3 -m ruff format tests/ rayforce/ benchmark/ --check
 	python3 -m ruff check rayforce/ benchmark/
 	python3 -m ruff check tests/ --select I
 	python3 -m mypy rayforce/
 
-ipython:
+ipython: ## An IPython shell with rayforce imported
 	ipython -i -c "from rayforce import *"
 
-benchmarkdb:
+benchmarkdb: ## Run the benchmarks; ARGS go to benchmark/run.py
 	python3 benchmark/run.py $(ARGS)
 
 # CI {{
-wheels:
+wheels: ## Build the wheels locally with cibuildwheel
 	cibuildwheel --platform linux --archs x86_64
 	cibuildwheel --platform macos --archs arm64
 
-citest:
+citest: ## The linters and the suite, in one go
 	python3 -m ruff format tests/ rayforce/ --check
 	python3 -m ruff check rayforce/
 	python3 -m ruff check tests/ --select I
@@ -135,12 +135,12 @@ citest:
 
 # Releases {{
 # Step 1: open the pull request into dev that sets VERSION=X.Y.Z.
-release:
+release: ## Step 1 of a release: open the pull request into dev that sets VERSION=X.Y.Z
 	./scripts/release-pr.sh "$(VERSION)"
 
 # Step 2, once dev carries the version: open the dev -> master pull request.
 # Its merge builds the wheels and publishes them.
-ship:
+ship: ## Step 2, once dev carries the version: open the dev -> master pull request
 	git fetch --quiet origin dev
 	@v="$$(git show origin/dev:pyproject.toml | sed -n 's/^version = "\(.*\)"$$/\1/p' | head -1)"; \
 	if git ls-remote --exit-code --tags origin "refs/tags/$$v" > /dev/null; then \
@@ -150,3 +150,6 @@ ship:
 	  --body "Releases $$v: the merge builds and tests the wheels, publishes them to PyPI, tags the commit and creates the GitHub Release from the changelog section. Merge with a merge commit, not a squash."
 
 # }}
+
+help: ## List the targets
+	@awk -F':.*## ' '/^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
