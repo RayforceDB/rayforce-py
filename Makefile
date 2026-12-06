@@ -125,3 +125,21 @@ citest:
 	python3 -u -m pytest -x -vv tests/
 
 # }}
+
+# Releases {{
+# Step 1: open the pull request into dev that sets VERSION=X.Y.Z.
+release:
+	./scripts/release-pr.sh "$(VERSION)"
+
+# Step 2, once dev carries the version: open the dev -> master pull request.
+# Its merge builds the wheels and publishes them.
+ship:
+	git fetch --quiet origin dev
+	@v="$$(git show origin/dev:pyproject.toml | sed -n 's/^version = "\(.*\)"$$/\1/p' | head -1)"; \
+	if git ls-remote --exit-code --tags origin "refs/tags/$$v" > /dev/null; then \
+	  echo "dev is at $$v, which is released; run 'make release VERSION=...' and merge its pull request first" >&2; exit 1; \
+	fi; \
+	gh pr create --base master --head dev --title "$$v" \
+	  --body "Releases $$v: the merge builds and tests the wheels, publishes them to PyPI, tags the commit and creates the GitHub Release from the changelog section. Merge with a merge commit, not a squash."
+
+# }}

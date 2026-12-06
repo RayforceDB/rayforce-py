@@ -1,7 +1,7 @@
 # Contributing to rayforce-py
 
 Thank you for helping. This page says how to build and test the bindings and what a pull
-request needs before it merges. Questions are welcome on the
+request needs before it merges, and how a release is made. Questions are welcome on the
 [RayforceDB Zulip](https://rayforcedb.zulipchat.com); a vulnerability goes through
 [SECURITY.md](SECURITY.md), not a public issue.
 
@@ -21,6 +21,11 @@ pip install -e ".[dev,test-plugins]"
 the Makefile and builds `rayforce/_rayforce_c.so` and `rayforce/bin/rayforce` from them.
 To build against your own checkout of the core, pass `RAYFORCE_LOCAL_PATH=/path/to/rayforce`.
 
+## Branches
+
+Pull requests go to `dev`, the default branch. `master` holds releases only: the one
+pull request it takes is `dev` → `master`, and merging it publishes a version.
+
 ## Before you open a pull request
 
 ```sh
@@ -36,8 +41,8 @@ when it passes.
 - **One purpose.** A fix, a feature, or a core bump, not several. Small pull requests are
   reviewed sooner.
 - **A test** for a change in behaviour. A bug fix comes with the test that fails without it.
-- **A changelog entry** under `## Unreleased` at the top of
-  [`docs/docs/content/CHANGELOG.md`](docs/docs/content/CHANGELOG.md), in the
+- **A changelog entry** under `## **Unreleased**` at the top of
+  [`CHANGELOG.md`](CHANGELOG.md), in the
   `New Features`, `Improvements` or `Bug Fixes` group. Add the heading if a release has
   just taken it. Follow the entries already there: a bold first sentence that says what
   changed for the user, then the detail. Say plainly when a change breaks existing code.
@@ -49,8 +54,31 @@ when it passes.
 ## Review and merge
 
 Every pull request needs an approval from a [code owner](.github/CODEOWNERS) and green CI.
-Pull requests are squash-merged, so the pull request's title becomes the commit: write it
-as you would a commit message.
+Pull requests are squash-merged, so the pull request's title becomes the commit on
+`dev`: write it as you would a commit message. Nobody pushes to `dev` or `master` directly.
+
+## Releases
+
+Maintainers release, with two pull requests:
+
+```sh
+make release VERSION=X.Y.Z   # opens "release: X.Y.Z" into dev
+make ship                    # after it is merged: opens the dev -> master pull request "X.Y.Z"
+```
+
+`make release` bumps the version in `pyproject.toml`, `setup.py` and
+`rayforce/__init__.py` and turns the changelog's `## **Unreleased**` heading into the
+version's. The `dev` → `master` pull request is checked for its title, the version and the
+changelog section, its wheels are built and tested, and it is merged with a **merge
+commit**, never a squash: the merge commit's second parent is `dev`'s head, so the next
+release shows only what is new.
+
+The merge starts `.github/workflows/build-wheels.yml`, which builds and tests the wheels
+again, publishes them to PyPI, and creates the tag and the GitHub Release from the
+changelog section. Nobody pushes a tag. A published version cannot be replaced.
+
+Versions follow [PEP 440](https://peps.python.org/pep-0440/): `X.Y.Z`, with `aN`, `bN` or
+`rcN` for a pre-release.
 
 ## Conduct
 
