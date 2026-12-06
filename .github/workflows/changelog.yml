@@ -1,0 +1,33 @@
+name: Changelog
+
+# Every pull request adds its entry to the changelog, or says it needs none with
+# the `skip-changelog` label. A workflow of its own, as it also runs when a label
+# is added or removed.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  entry:
+    name: Changelog entry
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the pull request changes the changelog
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Three dots: what the branch changed since it left the base, not what
+          # the base gained meanwhile.
+          if git diff --quiet "$BASE...$HEAD" -- docs/docs/content/CHANGELOG.md; then
+            echo "::error::no entry under '## Unreleased' in docs/docs/content/CHANGELOG.md; add one, or label the pull request skip-changelog"
+            exit 1
+          fi

@@ -1,0 +1,16 @@
+# Monthly pull requests for the actions the workflows use and the docs site's
+# requirements. All carry `skip-changelog`: .github/workflows/changelog.yml
+# would otherwise fail them. The package's own dependencies are ranges in
+# pyproject.toml with no lock file, so there is nothing for Dependabot to bump.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencies, skip-changelog]
+  - package-ecosystem: pip
+    directory: /docs
+    schedule:
+      interval: monthly
+    labels: [dependencies, skip-changelog]

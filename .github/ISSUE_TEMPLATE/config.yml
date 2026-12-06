@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or discussion
+    url: https://rayforcedb.zulipchat.com
+    about: Ask how to use the package, or talk a design through, on the RayforceDB Zulip.
+  - name: Security vulnerability
+    url: https://github.com/RayforceDB/rayforce-py/security/advisories/new
+    about: Report a vulnerability privately. See SECURITY.md.
