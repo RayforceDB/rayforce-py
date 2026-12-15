@@ -19,6 +19,8 @@ All notable changes to Rayforce-Py are documented in this file.
   optional (`pip install rayforce-py[parquet]`). Column order, integer widths
   and nulls are kept; `timestamp_unit` picks the Arrow timestamp unit, and
   conversions that would truncate or overflow raise `RayforceConversionError`.
+  Empty strings stay distinct from nulls, and the result owns its buffers, so it
+  stays valid after the source `Table` is freed.
 
 ### Breaking changes
 
