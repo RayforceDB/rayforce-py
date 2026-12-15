@@ -143,6 +143,7 @@ nav:
     - Plugins:
       - SQL: content/documentation/plugins/sql.md
       - Parquet: content/documentation/plugins/parquet.md
+      - PyArrow: content/documentation/plugins/pyarrow.md
       - Polars: content/documentation/plugins/polars.md
       - Pandas: content/documentation/plugins/pandas.md
       - KDB: content/documentation/plugins/kdb.md
