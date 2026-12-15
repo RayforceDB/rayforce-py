@@ -327,3 +327,72 @@ def test_table_with_timespan_column():
     column = table.at_column("difference")
     assert [x.value for x in column] == [dt.timedelta(days=1), dt.timedelta(days=1)]
     assert column.to_numpy().dtype == "timedelta64[ns]"
+
+
+# --- Non-contiguous layouts (reversed / strided) ------------------------------
+
+_US_EDGE = 9_223_372_036_854_775  # largest whole-microsecond Timespan magnitude
+
+_LAYOUTS = {
+    "reversed": lambda a: a[::-1],
+    "strided": lambda a: a[::2],
+    "reversed_strided": lambda a: a[::-3],
+}
+
+
+@pytest.mark.parametrize("layout", sorted(_LAYOUTS))
+@pytest.mark.parametrize("order", ["<", ">"])
+def test_timespan_from_numpy_non_contiguous_matches_contiguous(order, layout):
+    # One of "<" / ">" is always the non-native order, so every layout is also
+    # exercised with swapped bytes. NaT and the +/- microsecond edge values
+    # land in each view.
+    values = [_US_EDGE, 1, "NaT", 128, -_US_EDGE, -1, "NaT", 3_600, 0, -128]
+    base = np.array(values, dtype=f"{order}m8[us]")
+    view = _LAYOUTS[layout](base)
+    assert not view.flags.c_contiguous
+    contiguous = np.ascontiguousarray(view).astype("=m8[us]")
+    assert contiguous.flags.c_contiguous and contiguous.dtype.isnative
+
+    got = t.Vector.from_numpy(view, ray_type=t.Timespan)
+    expected = t.Vector.from_numpy(contiguous, ray_type=t.Timespan)
+    assert got.to_list() == expected.to_list()
+
+    raw = contiguous.view(np.int64)
+    nat = np.isnat(contiguous)
+    assert nat.any() and (~nat).any()
+    for i, (is_nat, us) in enumerate(zip(nat.tolist(), raw.tolist(), strict=True)):
+        if is_nat:
+            assert got[i] is t.Null
+        else:
+            assert got[i] is not t.Null
+            assert got[i].to_nanos() == us * 1000
+
+    back = got.to_numpy()
+    assert back.dtype == "timedelta64[ns]"
+    np.testing.assert_array_equal(back, contiguous.astype("m8[ns]"))
+
+
+@pytest.mark.parametrize("layout", sorted(_LAYOUTS))
+@pytest.mark.parametrize("order", ["<", ">"])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_timespan_from_numpy_non_contiguous_overflow_raises(order, layout, sign):
+    # Out-of-range values sit at indexes 0 and 9; every view keeps at least one.
+    values = [sign * (_US_EDGE + 1), 1, "NaT", 2, 3, 4, "NaT", 5, 6, sign * (_US_EDGE + 1)]
+    view = _LAYOUTS[layout](np.array(values, dtype=f"{order}m8[us]"))
+    assert not view.flags.c_contiguous
+    with pytest.raises(OverflowError):
+        t.Vector.from_numpy(view, ray_type=t.Timespan)
+
+
+@pytest.mark.parametrize("order", ["<", ">"])
+def test_timespan_from_numpy_strided_skips_out_of_range_neighbours(order):
+    # Only the selected elements are converted: out-of-range values at the
+    # skipped positions of the parent buffer must not raise.
+    base = np.array(
+        [_US_EDGE, _US_EDGE + 1, "NaT", -(_US_EDGE + 1), -_US_EDGE, 2**62],
+        dtype=f"{order}m8[us]",
+    )
+    v = t.Vector.from_numpy(base[::2], ray_type=t.Timespan)
+    assert v.to_list()[0] == _US_EDGE * 1000
+    assert v[1] is t.Null
+    assert v.to_list()[2] == -_US_EDGE * 1000
