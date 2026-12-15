@@ -233,6 +233,83 @@ def test_from_arrow_time_type(pyarrow):
     assert [v.to_python() for v in values[0]] == times
 
 
+def _column_pylist(table, index=0):
+    return [None if v is Null or v == Null else v.value for v in table.values()[index]]
+
+
+@pytest.mark.parametrize("type_name", ["string", "large_string"])
+@pytest.mark.parametrize(
+    "items",
+    [
+        ["a", "bc"],
+        ["a", None, "bc"],
+        [" ", "\t x ", "é✓", "日本語"],
+    ],
+)
+def test_from_arrow_string_and_large_string_values(pyarrow, type_name, items):
+    # Issue #53: large_string (int64 offsets) was read with int32 offsets.
+    arr = pyarrow.array(items, getattr(pyarrow, type_name)())
+    result = from_arrow(pyarrow.table({"s": arr}))
+    assert all(isinstance(v, String) or v == Null for v in result.values()[0])
+    assert _column_pylist(result) == items
+
+
+@pytest.mark.parametrize("type_name", ["string", "large_string"])
+def test_from_arrow_string_slice_with_nonzero_offset(pyarrow, type_name):
+    arr = pyarrow.array(["zz", "a", None, "bc", "é"], getattr(pyarrow, type_name)())
+    sliced = arr.slice(1, 3)
+    assert sliced.offset == 1
+    assert _column_pylist(from_arrow(pyarrow.table({"s": sliced}))) == ["a", None, "bc"]
+
+
+@pytest.mark.parametrize("type_name", ["string", "large_string"])
+def test_from_arrow_string_multiple_chunks(pyarrow, type_name):
+    arrow_type = getattr(pyarrow, type_name)()
+    col = pyarrow.chunked_array(
+        [
+            pyarrow.array(["x", "a"], arrow_type).slice(1),
+            pyarrow.array([None, "bc"], arrow_type),
+            pyarrow.array(["é✓"], arrow_type),
+        ]
+    )
+    assert col.num_chunks == 3
+    assert _column_pylist(from_arrow(pyarrow.table({"s": col}))) == ["a", None, "bc", "é✓"]
+
+
+@pytest.mark.parametrize("type_name", ["string", "large_string"])
+def test_from_arrow_empty_string_still_normalized_to_null(pyarrow, type_name):
+    # Core normalizes zero-length strings to null; both offset widths agree.
+    arr = pyarrow.array(["", "a"], getattr(pyarrow, type_name)())
+    assert _column_pylist(from_arrow(pyarrow.table({"s": arr}))) == [None, "a"]
+
+
+def test_from_arrow_numeric_slice_with_nonzero_offset(pyarrow):
+    table = pyarrow.table(
+        {
+            "i64": pyarrow.array([9, 1, None, 3], pyarrow.int64()).slice(1),
+            "f64": pyarrow.array([9.5, 1.5, None, 3.5], pyarrow.float64()).slice(1),
+            "b8": pyarrow.array([True, False, True, True]).slice(1),
+        }
+    )
+    result = from_arrow(table)
+    assert _column_pylist(result, 0) == [1, None, 3]
+    assert _column_pylist(result, 1) == [1.5, None, 3.5]
+    assert _column_pylist(result, 2) == [False, True, True]
+
+
+def test_from_arrow_string_fallback_keeps_nulls(pyarrow, monkeypatch):
+    # When the buffer fast path fails (e.g. a large_string too big for int32
+    # offsets), the to_pylist() fallback must keep nulls rather than "None".
+    import rayforce.plugins.pyarrow as plugin
+
+    def fail(*args, **kwargs):
+        raise ValueError("forced fallback")
+
+    monkeypatch.setattr(plugin, "_arrow_array_for_buffer", fail)
+    arr = pyarrow.array(["a", None, "bc"], pyarrow.large_string())
+    assert _column_pylist(from_arrow(pyarrow.table({"s": arr}))) == ["a", None, "bc"]
+
+
 def test_from_arrow_with_nulls(pyarrow):
     table = pyarrow.table(
         {

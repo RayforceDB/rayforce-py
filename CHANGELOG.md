@@ -29,6 +29,12 @@ All notable changes to Rayforce-Py are documented in this file.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
+- `from_arrow` (and `load_parquet`) read `large_string` columns correctly:
+  their 64-bit offsets were read as 32-bit, so `["a", "bc"]` came back as
+  `[Null, "a"]` (#53). A sliced Arrow array with a nonzero offset, whether
+  string or numeric, is now read from its own first row instead of the
+  parent buffer's, and nulls stay null when a string column falls back to
+  `to_pylist()`.
 
 ## **`2.4.0`**
 
