@@ -1,12 +1,13 @@
 # :material-clock-time-two: Temporal Types
 
-There are 3 temporal types in Rayforce-Py:
+There are 4 temporal types in Rayforce-Py:
 
 | Rayforce-Py Type | Low level representation                     | Python representation |
 |------------------|----------------------------------------------|-----------------------|
 | `Date`           | Number of days since January 1st 2000        | datetime.date         |
 | `Time`           | Number of milliseconds since 00:00           | datetime.time         |
 | `Timestamp`      | Number of nanoseconds since January 1st 2000 | datetime.datetime     |
+| `Timespan`       | Number of nanoseconds (a duration)           | datetime.timedelta    |
 
 
 ### Date Usage
@@ -76,6 +77,25 @@ Timestamp(datetime.datetime(2025, 5, 10, 14, 30, 45, tzinfo=datetime.timezone.ut
 
 >>> timestamp.value
 datetime.datetime(2025, 5, 10, 14, 30, 45, tzinfo=datetime.timezone.utc)
+```
+
+### Timespan Usage
+A `Timespan` is a duration in nanoseconds. Subtracting one `Timestamp` from another gives a `Timespan`.
+
+```python
+>>> import datetime as dt
+>>> from rayforce import Timespan, Timestamp, Vector
+
+>>> Timespan(dt.timedelta(hours=1, minutes=30))  # As datetime.timedelta object
+Timespan(datetime.timedelta(seconds=5400))
+
+>>> Timespan(1_500_000_000)  # As number of nanoseconds
+Timespan(datetime.timedelta(seconds=1, microseconds=500000))
+
+>>> start = Vector([dt.datetime(2001, 1, 1)], ray_type=Timestamp)
+>>> end = Vector([dt.datetime(2001, 1, 2)], ray_type=Timestamp)
+>>> (end - start).to_numpy()
+array([86400000000000], dtype='timedelta64[ns]')
 ```
 
 ### Shift Timezone

@@ -162,6 +162,23 @@ PyObject *raypy_init_time(PyObject *self, PyObject *args) {
   }
   return raypy_wrap_ray_object(ray_obj);
 }
+PyObject *raypy_init_timespan(PyObject *self, PyObject *args) {
+  (void)self;
+  CHECK_MAIN_THREAD();
+
+  PyObject *item;
+  if (!PyArg_ParseTuple(args, "O", &item))
+    return NULL;
+
+  ray_t *ray_obj = raypy_init_timespan_from_py(item);
+  if (ray_obj == NULL) {
+    if (!PyErr_Occurred())
+      PyErr_SetString(PyExc_RuntimeError,
+                      "init: failed to create timespan from Python object");
+    return NULL;
+  }
+  return raypy_wrap_ray_object(ray_obj);
+}
 PyObject *raypy_init_timestamp(PyObject *self, PyObject *args) {
   (void)self;
   CHECK_MAIN_THREAD();
@@ -792,6 +809,36 @@ ray_t *raypy_init_timestamp_from_py(PyObject *item) {
   return init_temporal_from_py_str(item, "timestamp", 9);
 }
 
+/* Read an integer attribute (timedelta.days / .seconds / .microseconds). */
+static int get_long_attr(PyObject *item, const char *name, long long *out) {
+  PyObject *attr = PyObject_GetAttrString(item, name);
+  if (attr == NULL)
+    return -1;
+  *out = PyLong_AsLongLong(attr);
+  Py_DECREF(attr);
+  return (*out == -1 && PyErr_Occurred()) ? -1 : 0;
+}
+
+ray_t *raypy_init_timespan_from_py(PyObject *item) {
+  if (PyLong_Check(item)) {
+    /* raw nanoseconds */
+    long long ns = PyLong_AsLongLong(item);
+    if (ns == -1 && PyErr_Occurred())
+      return NULL;
+    return ray_timespan((int64_t)ns);
+  }
+  /* datetime.timedelta (and subclasses): days/seconds/microseconds */
+  long long days, seconds, micros;
+  if (get_long_attr(item, "days", &days) < 0 ||
+      get_long_attr(item, "seconds", &seconds) < 0 ||
+      get_long_attr(item, "microseconds", &micros) < 0)
+    return NULL;
+  int64_t ns =
+      ((int64_t)days * 86400 + (int64_t)seconds) * 1000000000LL +
+      (int64_t)micros * 1000;
+  return ray_timespan(ns);
+}
+
 ray_t *raypy_init_dict_from_py(PyObject *item) {
   if (!PyDict_Check(item))
     return NULL;
@@ -920,6 +967,7 @@ static ray_t *convert_py_item_to_ray(PyObject *item, int type_code) {
         {RAY_DATE, raypy_init_date_from_py},
         {RAY_TIME, raypy_init_time_from_py},
         {RAY_TIMESTAMP, raypy_init_timestamp_from_py},
+        {RAY_TIMESPAN, raypy_init_timespan_from_py},
     };
     for (size_t i = 0; i < sizeof(init_table) / sizeof(init_table[0]); i++) {
       if (init_table[i].code == abs_type_code)
@@ -954,6 +1002,8 @@ static ray_t *convert_py_item_to_ray(PyObject *item, int type_code) {
           result = raypy_init_time_from_py(item);
         } else if (strcmp(name_str, "datetime") == 0) {
           result = raypy_init_timestamp_from_py(item);
+        } else if (strcmp(name_str, "timedelta") == 0) {
+          result = raypy_init_timespan_from_py(item);
         }
         Py_DECREF(type_name);
         return result;

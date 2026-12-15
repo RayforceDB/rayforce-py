@@ -16,6 +16,7 @@ from .scalars import (
     String,
     Symbol,
     Time,
+    Timespan,
     Timestamp,
 )
 from .table import Column, Expression, Table, TableColumnInterval
@@ -43,6 +44,7 @@ __all__ = [
     "Table",
     "TableColumnInterval",
     "Time",
+    "Timespan",
     "Timestamp",
     "Vector",
 ]

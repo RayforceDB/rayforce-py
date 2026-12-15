@@ -26,6 +26,10 @@ All notable changes to Rayforce-Py are documented in this file.
 
 ### Fixes
 
+- A `Timespan` value, such as the difference of two `Timestamp` vectors, can
+  be read: printing it, `to_python`, `to_list` and `to_numpy` raised
+  `RayforceConversionError` (#25). `Timespan` is a new type that maps to
+  `datetime.timedelta`, and `to_numpy` gives `timedelta64[ns]`.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.

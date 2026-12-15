@@ -81,6 +81,7 @@ from .types import (  # noqa: E402
     Table,
     TableColumnInterval,
     Time,
+    Timespan,
     Timestamp,
     Vector,
 )
@@ -146,6 +147,7 @@ __all__ = [
     "Table",
     "TableColumnInterval",
     "Time",
+    "Timespan",
     "Timestamp",
     "Vector",
     "core_version",

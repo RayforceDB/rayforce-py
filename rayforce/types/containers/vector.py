@@ -34,6 +34,7 @@ _RAW_FORMATS: dict[int, tuple[str, int]] = {
     r.TYPE_DATE: ("i", 4),
     r.TYPE_TIME: ("i", 4),
     r.TYPE_TIMESTAMP: ("q", 8),
+    r.TYPE_TIMESPAN: ("q", 8),
 }
 _NUMPY_TO_RAY: dict[str, int] = {
     "uint8": r.TYPE_U8,
@@ -77,6 +78,7 @@ _NUMPY_DTYPES: dict[int, t.Any] = {
     r.TYPE_DATE: np.int32,
     r.TYPE_TIME: np.int32,
     r.TYPE_TIMESTAMP: np.int64,
+    r.TYPE_TIMESPAN: np.int64,
 }
 
 
@@ -248,6 +250,13 @@ class Vector(
                 result[null_mask] = np.timedelta64("NaT", "ms")
                 return result
             return raw.astype("timedelta64[ms]")
+        if type_code == r.TYPE_TIMESPAN:
+            result = raw.view("timedelta64[ns]")
+            null_mask = self._null_mask()
+            if null_mask.any():
+                result = result.copy()
+                result[null_mask] = np.timedelta64("NaT", "ns")
+            return result
         return raw
 
     @classmethod

@@ -149,6 +149,8 @@ static PyMethodDef rayforce_methods[] = {
     {"init_time", raypy_init_time, METH_VARARGS, "Create a new time object"},
     {"init_timestamp", raypy_init_timestamp, METH_VARARGS,
      "Create a new timestamp object"},
+    {"init_timespan", raypy_init_timespan, METH_VARARGS,
+     "Create a new timespan object"},
     {"init_guid", raypy_init_guid, METH_VARARGS, "Create a new GUID object"},
     {"init_list", raypy_init_list, METH_VARARGS, "Create a new list object"},
     {"init_table", raypy_init_table, METH_VARARGS, "Create a new table object"},
@@ -176,6 +178,8 @@ static PyMethodDef rayforce_methods[] = {
     {"read_time", raypy_read_time, METH_VARARGS, "Read time value from object"},
     {"read_timestamp", raypy_read_timestamp, METH_VARARGS,
      "Read timestamp value from object"},
+    {"read_timespan", raypy_read_timespan, METH_VARARGS,
+     "Read timespan value from object"},
     {"read_guid", raypy_read_guid, METH_VARARGS, "Read GUID value from object"},
     {"table_keys", raypy_table_keys, METH_VARARGS, "Get table keys"},
     {"table_values", raypy_table_values, METH_VARARGS, "Get table values"},
@@ -298,6 +302,7 @@ PyMODINIT_FUNC PyInit__rayforce_c(void) {
   PyModule_AddIntConstant(m, "TYPE_DATE", RAY_DATE);
   PyModule_AddIntConstant(m, "TYPE_TIME", RAY_TIME);
   PyModule_AddIntConstant(m, "TYPE_TIMESTAMP", RAY_TIMESTAMP);
+  PyModule_AddIntConstant(m, "TYPE_TIMESPAN", RAY_TIMESPAN);
   PyModule_AddIntConstant(m, "TYPE_GUID", RAY_GUID);
   PyModule_AddIntConstant(m, "TYPE_SYMBOL", RAY_SYM);
   PyModule_AddIntConstant(m, "TYPE_STR", RAY_STR);
