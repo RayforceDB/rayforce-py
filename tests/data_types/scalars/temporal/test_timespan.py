@@ -345,13 +345,17 @@ _LAYOUTS = {
 def test_timespan_from_numpy_non_contiguous_matches_contiguous(order, layout):
     # One of "<" / ">" is always the non-native order, so every layout is also
     # exercised with swapped bytes. NaT and the +/- microsecond edge values
-    # land in each view.
-    values = [_US_EDGE, 1, "NaT", 128, -_US_EDGE, -1, "NaT", 3_600, 0, -128]
+    # land in each view: strided picks indexes 0,2,4,6,8 and reversed_strided
+    # picks 9,6,3,0, so the edges sit at 0 and 6 and NaT at 2 and 3.
+    values = [_US_EDGE, 1, "NaT", "NaT", 128, -1, -_US_EDGE, 3_600, 0, -128]
     base = np.array(values, dtype=f"{order}m8[us]")
     view = _LAYOUTS[layout](base)
     assert not view.flags.c_contiguous
     contiguous = np.ascontiguousarray(view).astype("=m8[us]")
     assert contiguous.flags.c_contiguous and contiguous.dtype.isnative
+    picked = contiguous.view(np.int64).tolist()
+    assert _US_EDGE in picked and -_US_EDGE in picked
+    assert np.isnat(contiguous).any()
 
     got = t.Vector.from_numpy(view, ray_type=t.Timespan)
     expected = t.Vector.from_numpy(contiguous, ray_type=t.Timespan)

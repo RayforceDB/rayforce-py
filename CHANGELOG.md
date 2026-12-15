@@ -36,7 +36,9 @@ All notable changes to Rayforce-Py are documented in this file.
   int64-nanosecond range (about ±106751 days) raises `OverflowError` instead of
   wrapping. `from_numpy` floors sub-nanosecond units (`ps`, `fs`, `as`) as
   NumPy does, rejects the calendar units `Y` and `M`, and reads arrays in
-  either byte order (e.g. big-endian `>m8[ns]`) correctly.
+  either byte order (e.g. big-endian `>m8[ns]`) correctly, including
+  non-contiguous views such as `arr[::2]` or `arr[::-1]`, where only the
+  selected elements are converted and range-checked.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
