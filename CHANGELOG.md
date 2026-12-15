@@ -26,6 +26,16 @@ All notable changes to Rayforce-Py are documented in this file.
 
 ### Fixes
 
+- `from_arrow` (and `load_parquet`) read `large_binary` columns correctly,
+  the same way as `binary`: their 64-bit offsets were read as 32-bit, so
+  `[b"a", b"bc"]` came back as `[Null, "a"]`, and with nulls the column
+  became `"b'a'"`/`"None"` strings (#55). A sliced `binary`/`large_binary`
+  array is read from its own first row, not the parent buffer's. If the
+  native read fails, a binary column raises `ParquetConversionError`; it no
+  longer falls back to `str(bytes)`. The native
+  `init_vector_from_arrow_array` takes an optional `offset_width` (4, the
+  default, or 8) and rejects malformed offsets or validity buffers with
+  `ValueError`.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.

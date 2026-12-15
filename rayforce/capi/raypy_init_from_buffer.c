@@ -1,13 +1,54 @@
 #include "rayforce_c.h"
 
 /* Apply an Arrow validity bitmap (1=valid, 0=null) to `vec` by setting null
- * bits for entries whose bitmap position is zero. */
+ * bits for entries whose bitmap position is zero. Row i of `vec` reads bit
+ * `bit_offset + i` (the Arrow array's own offset into a shared bitmap). */
 static void apply_null_bitmap(ray_t *vec, const unsigned char *bitmap,
-                              Py_ssize_t length) {
+                              Py_ssize_t bit_offset, Py_ssize_t length) {
   for (Py_ssize_t i = 0; i < length; i++) {
-    if (!(bitmap[(size_t)i / 8] & (1u << ((size_t)i % 8))))
+    size_t bit = (size_t)(bit_offset + i);
+    if (!(bitmap[bit / 8] & (1u << (bit % 8))))
       ray_vec_set_null(vec, i, true);
   }
+}
+
+/* Entry `i` of an Arrow offsets buffer: int32 for string/binary, int64
+ * (`width` 8) for large_string/large_binary. */
+static inline int64_t arrow_offset_at(const void *offsets, int width,
+                                      Py_ssize_t i) {
+  if (width == 8)
+    return ((const int64_t *)offsets)[i];
+  return (int64_t)((const int32_t *)offsets)[i];
+}
+
+/* Validate the offsets of rows [array_offset, array_offset + length) before
+ * any are dereferenced: the offsets buffer must hold length + 1 entries from
+ * array_offset, and they must be non-decreasing and within the data buffer.
+ * Returns 0, or -1 with ValueError set. */
+static int check_arrow_offsets(const Py_buffer *offsets_view,
+                               const Py_buffer *data_view, int width,
+                               Py_ssize_t array_offset, Py_ssize_t length) {
+  if (length == 0)
+    return 0;
+  size_t needed = ((size_t)array_offset + (size_t)length + 1) * (size_t)width;
+  if ((size_t)offsets_view->len < needed) {
+    PyErr_SetString(PyExc_ValueError, "Arrow offsets buffer too small");
+    return -1;
+  }
+  int64_t prev = arrow_offset_at(offsets_view->buf, width, array_offset);
+  if (prev < 0 || prev > (int64_t)data_view->len) {
+    PyErr_SetString(PyExc_ValueError, "Arrow offset out of range");
+    return -1;
+  }
+  for (Py_ssize_t i = 1; i <= length; i++) {
+    int64_t cur = arrow_offset_at(offsets_view->buf, width, array_offset + i);
+    if (cur < prev || cur > (int64_t)data_view->len) {
+      PyErr_SetString(PyExc_ValueError, "Arrow offset out of range");
+      return -1;
+    }
+    prev = cur;
+  }
+  return 0;
 }
 
 /* Pull Arrow's (null_bitmap, offsets, data) trio of buffers from a PyArrow
@@ -66,18 +107,46 @@ static int acquire_arrow_data_buffer(PyObject *buffers,
 }
 
 /* Apply an optional Arrow validity bitmap held in a PyObject. No-op if py
- * is NULL or Py_None. */
-static void apply_optional_null_bitmap_py(ray_t *vec, PyObject *py,
-                                          Py_ssize_t length) {
+ * is NULL or Py_None. Returns 0, or -1 with ValueError set if the bitmap is
+ * too short for bits [bit_offset, bit_offset + length). */
+static int apply_optional_null_bitmap_py(ray_t *vec, PyObject *py,
+                                         Py_ssize_t bit_offset,
+                                         Py_ssize_t length) {
   if (py == NULL || py == Py_None)
-    return;
+    return 0;
   Py_buffer view;
   if (PyObject_GetBuffer(py, &view, PyBUF_SIMPLE) < 0) {
     PyErr_Clear();
-    return;
+    return 0;
   }
-  apply_null_bitmap(vec, (const unsigned char *)view.buf, length);
+  if ((size_t)view.len < ((size_t)bit_offset + (size_t)length + 7) / 8) {
+    PyBuffer_Release(&view);
+    PyErr_SetString(PyExc_ValueError, "Arrow validity bitmap too small");
+    return -1;
+  }
+  apply_null_bitmap(vec, (const unsigned char *)view.buf, bit_offset, length);
   PyBuffer_Release(&view);
+  return 0;
+}
+
+/* The Arrow array's `offset` attribute: the first row's position in its
+ * (possibly shared) buffers. 0 if the object has none. Returns -1 with
+ * PyErr set on a bad value. */
+static Py_ssize_t arrow_array_offset(PyObject *arrow_array_obj) {
+  PyObject *offset_py = PyObject_GetAttrString(arrow_array_obj, "offset");
+  if (offset_py == NULL) {
+    PyErr_Clear();
+    return 0;
+  }
+  Py_ssize_t offset = PyLong_AsSsize_t(offset_py);
+  Py_DECREF(offset_py);
+  if (offset == -1 && PyErr_Occurred())
+    return -1;
+  if (offset < 0) {
+    PyErr_SetString(PyExc_ValueError, "Arrow array offset must be >= 0");
+    return -1;
+  }
+  return offset;
 }
 
 // Bulk memcpy from raw buffer (numpy arrays, bytes, etc.)
@@ -146,16 +215,28 @@ PyObject *raypy_init_vector_from_raw_buffer(PyObject *self, PyObject *args) {
   return raypy_wrap_ray_object(ray_obj);
 }
 
-// Zero-copy API for Arrow buffers
+// Zero-copy API for Arrow buffers.
+// init_vector_from_arrow_array(type_code, arrow_array, offset_width=4):
+// for string/symbol targets `offset_width` is the byte width of the Arrow
+// offsets (4 for string/binary, 8 for large_string/large_binary), and the
+// array's own `offset` (a slice) is honoured. Malformed offsets raise
+// ValueError instead of reading out of bounds.
 PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
   (void)self;
   CHECK_MAIN_THREAD();
 
   int type_code;
   PyObject *arrow_array_obj;
+  int offset_width = 4;
 
-  if (!PyArg_ParseTuple(args, "iO", &type_code, &arrow_array_obj))
+  if (!PyArg_ParseTuple(args, "iO|i", &type_code, &arrow_array_obj,
+                        &offset_width))
     return NULL;
+
+  if (offset_width != 4 && offset_width != 8) {
+    PyErr_SetString(PyExc_ValueError, "offset_width must be 4 or 8");
+    return NULL;
+  }
 
   int vector_type_code = ray_abs_type(type_code);
 
@@ -193,6 +274,11 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
       Py_DECREF(buffers);
       return NULL;
     }
+    Py_ssize_t array_offset = arrow_array_offset(arrow_array_obj);
+    if (array_offset < 0) {
+      Py_DECREF(buffers);
+      return NULL;
+    }
 
     PyObject *null_bitmap_py;
     Py_buffer offsets_view, data_view;
@@ -201,8 +287,15 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
     Py_DECREF(buffers);
     if (rc < 0)
       return NULL;
+    if (check_arrow_offsets(&offsets_view, &data_view, offset_width,
+                            array_offset, length) < 0) {
+      PyBuffer_Release(&offsets_view);
+      PyBuffer_Release(&data_view);
+      Py_XDECREF(null_bitmap_py);
+      return NULL;
+    }
 
-    const int32_t *offsets = (const int32_t *)offsets_view.buf;
+    const void *offsets = offsets_view.buf;
     const char *data = (const char *)data_view.buf;
     ray_t *ray_obj = ray_sym_vec_new(RAY_SYM_W64, (int64_t)length);
     if (ray_obj == NULL || RAY_IS_ERR(ray_obj)) {
@@ -217,8 +310,10 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
 
     int64_t *ids = (int64_t *)ray_data(ray_obj);
     for (Py_ssize_t i = 0; i < length; i++) {
-      int64_t id = ray_sym_intern(data + offsets[i],
-                                  (size_t)(offsets[i + 1] - offsets[i]));
+      int64_t start = arrow_offset_at(offsets, offset_width, array_offset + i);
+      int64_t end =
+          arrow_offset_at(offsets, offset_width, array_offset + i + 1);
+      int64_t id = ray_sym_intern(data + start, (size_t)(end - start));
       if (id < 0) {
         ray_release(ray_obj);
         PyBuffer_Release(&offsets_view);
@@ -232,10 +327,15 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
     }
     ray_obj->len = length;
 
-    apply_optional_null_bitmap_py(ray_obj, null_bitmap_py, length);
+    rc = apply_optional_null_bitmap_py(ray_obj, null_bitmap_py, array_offset,
+                                       length);
     PyBuffer_Release(&offsets_view);
     PyBuffer_Release(&data_view);
     Py_XDECREF(null_bitmap_py);
+    if (rc < 0) {
+      ray_release(ray_obj);
+      return NULL;
+    }
     return raypy_wrap_ray_object(ray_obj);
   }
 
@@ -250,6 +350,11 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
       Py_DECREF(buffers);
       return NULL;
     }
+    Py_ssize_t array_offset = arrow_array_offset(arrow_array_obj);
+    if (array_offset < 0) {
+      Py_DECREF(buffers);
+      return NULL;
+    }
 
     PyObject *null_bitmap_py;
     Py_buffer offsets_view, data_view;
@@ -258,8 +363,15 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
     Py_DECREF(buffers);
     if (rc < 0)
       return NULL;
+    if (check_arrow_offsets(&offsets_view, &data_view, offset_width,
+                            array_offset, length) < 0) {
+      PyBuffer_Release(&offsets_view);
+      PyBuffer_Release(&data_view);
+      Py_XDECREF(null_bitmap_py);
+      return NULL;
+    }
 
-    const int32_t *offsets = (const int32_t *)offsets_view.buf;
+    const void *offsets = offsets_view.buf;
     const char *data = (const char *)data_view.buf;
     ray_t *ray_obj = ray_vec_new(RAY_STR, (int64_t)length);
     if (ray_obj == NULL || RAY_IS_ERR(ray_obj)) {
@@ -273,8 +385,11 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
     }
 
     for (Py_ssize_t i = 0; i < length; i++) {
-      ray_obj = ray_str_vec_append(ray_obj, data + offsets[i],
-                                   (size_t)(offsets[i + 1] - offsets[i]));
+      int64_t start = arrow_offset_at(offsets, offset_width, array_offset + i);
+      int64_t end =
+          arrow_offset_at(offsets, offset_width, array_offset + i + 1);
+      ray_obj =
+          ray_str_vec_append(ray_obj, data + start, (size_t)(end - start));
       if (ray_obj == NULL || RAY_IS_ERR(ray_obj)) {
         if (ray_obj)
           ray_release(ray_obj);
@@ -286,10 +401,15 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
       }
     }
 
-    apply_optional_null_bitmap_py(ray_obj, null_bitmap_py, length);
+    rc = apply_optional_null_bitmap_py(ray_obj, null_bitmap_py, array_offset,
+                                       length);
     PyBuffer_Release(&offsets_view);
     PyBuffer_Release(&data_view);
     Py_XDECREF(null_bitmap_py);
+    if (rc < 0) {
+      ray_release(ray_obj);
+      return NULL;
+    }
     return raypy_wrap_ray_object(ray_obj);
   }
 
@@ -346,8 +466,12 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
   }
   ray_obj->len = length;
 
-  apply_optional_null_bitmap_py(ray_obj, null_bitmap_py, length);
+  rc = apply_optional_null_bitmap_py(ray_obj, null_bitmap_py, 0, length);
   PyBuffer_Release(&data_view);
   Py_XDECREF(null_bitmap_py);
+  if (rc < 0) {
+    ray_release(ray_obj);
+    return NULL;
+  }
   return raypy_wrap_ray_object(ray_obj);
 }

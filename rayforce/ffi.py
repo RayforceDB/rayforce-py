@@ -134,8 +134,10 @@ class FFI:
 
     @staticmethod
     @errors.error_handler
-    def init_vector_from_arrow_array(type_code: int, arrow_array: t.Any) -> r.RayObject:
-        return r.init_vector_from_arrow_array(type_code, arrow_array)
+    def init_vector_from_arrow_array(
+        type_code: int, arrow_array: t.Any, offset_width: int = 4
+    ) -> r.RayObject:
+        return r.init_vector_from_arrow_array(type_code, arrow_array, offset_width)
 
     @staticmethod
     @errors.error_handler
