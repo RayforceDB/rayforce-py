@@ -819,6 +819,13 @@ static int get_long_attr(PyObject *item, const char *name, long long *out) {
   return (*out == -1 && PyErr_Occurred()) ? -1 : 0;
 }
 
+static ray_t *timespan_overflow(void) {
+  PyErr_SetString(PyExc_OverflowError,
+                  "timedelta is out of range for a Timespan (int64 "
+                  "nanoseconds, about +/-106751 days)");
+  return NULL;
+}
+
 ray_t *raypy_init_timespan_from_py(PyObject *item) {
   if (PyLong_Check(item)) {
     /* raw nanoseconds */
@@ -827,16 +834,29 @@ ray_t *raypy_init_timespan_from_py(PyObject *item) {
       return NULL;
     return ray_timespan((int64_t)ns);
   }
-  /* datetime.timedelta (and subclasses): days/seconds/microseconds */
+  /* datetime.timedelta (and subclasses): days/seconds/microseconds.
+   * timedelta allows +/-999999999 days but int64 nanoseconds only cover
+   * about +/-106751 days, so range-check before scaling instead of letting
+   * the signed arithmetic overflow (undefined behaviour). */
   long long days, seconds, micros;
   if (get_long_attr(item, "days", &days) < 0 ||
       get_long_attr(item, "seconds", &seconds) < 0 ||
       get_long_attr(item, "microseconds", &micros) < 0)
     return NULL;
-  int64_t ns =
-      ((int64_t)days * 86400 + (int64_t)seconds) * 1000000000LL +
-      (int64_t)micros * 1000;
-  return ray_timespan(ns);
+  /* timedelta normalises seconds to [0, 86400) and microseconds to
+   * [0, 1000000); the loose bounds below also keep duck-typed objects from
+   * overflowing the microsecond total. */
+  if (days > 106752LL || days < -106752LL || seconds > 2 * 86400LL ||
+      seconds < -2 * 86400LL || micros > 2000000LL || micros < -2000000LL)
+    return timespan_overflow();
+  int64_t total_us =
+      ((int64_t)days * 86400LL + (int64_t)seconds) * 1000000LL +
+      (int64_t)micros;
+  /* INT64_MIN / 1000 rounds toward zero, so total_us * 1000 never reaches
+   * INT64_MIN, the null sentinel. */
+  if (total_us > INT64_MAX / 1000 || total_us < INT64_MIN / 1000)
+    return timespan_overflow();
+  return ray_timespan(total_us * 1000);
 }
 
 ray_t *raypy_init_dict_from_py(PyObject *item) {

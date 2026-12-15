@@ -148,7 +148,11 @@ class Vector(
 
         vec_type = FFI.get_obj_type(self.ptr)
 
-        if 0 < vec_type <= r.TYPE_STR and FFI.vec_is_null(self.ptr, idx):
+        # TYPE_TIMESPAN (16) sits above TYPE_STR, so name it explicitly; without
+        # this a null element would box as a sentinel duration of ~-106751 days.
+        if (0 < vec_type <= r.TYPE_STR or vec_type == r.TYPE_TIMESPAN) and FFI.vec_is_null(
+            self.ptr, idx
+        ):
             from rayforce.types.null import Null
 
             return Null
@@ -313,7 +317,23 @@ class Vector(
             _apply_null_mask(vec, nat_mask)
             return vec
 
-        # timedelta64 -> Time (milliseconds since midnight)
+        # timedelta64 with ray_type=Timespan -> Timespan (int64 nanoseconds).
+        # This is the inverse of Vector.to_numpy() on a Timespan vector.
+        if arr.dtype.kind == "m" and ray_type is not None:
+            type_code = abs(ray_type if isinstance(ray_type, int) else ray_type.type_code)
+            if type_code == r.TYPE_TIMESPAN:
+                ns_arr = np.ascontiguousarray(arr.astype("timedelta64[ns]").view(np.int64))
+                # NaT is int64 min, which is also the Timespan null sentinel.
+                nat_mask = ns_arr == _I64_NULL
+                vec = cls(
+                    ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIMESPAN, len(ns_arr), ns_arr.data)
+                )
+                _apply_null_mask(vec, nat_mask)
+                return vec
+
+        # timedelta64 -> Time (milliseconds since midnight). This stays the
+        # default for backward compatibility; pass ray_type=Timespan for
+        # durations, which keeps nanoseconds and the full int64 range.
         if arr.dtype.kind == "m":
             arr_ms = arr.astype("timedelta64[ms]")
             raw_i64 = arr_ms.view(np.int64)

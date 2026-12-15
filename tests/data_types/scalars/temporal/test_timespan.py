@@ -1,6 +1,7 @@
 import datetime as dt
 
 import numpy as np
+import pytest
 
 from rayforce import types as t
 from rayforce.utils import python_to_ray, ray_to_python
@@ -69,3 +70,130 @@ def test_timestamp_difference_to_numpy():
 def test_timespan_vector_from_timedeltas():
     v = t.Vector([dt.timedelta(seconds=1), dt.timedelta(hours=2)], ray_type=t.Timespan)
     assert [x.value for x in v] == [dt.timedelta(seconds=1), dt.timedelta(hours=2)]
+
+
+# --- Review follow-ups on #25 -------------------------------------------------
+
+
+def _timestamp_difference_with_null() -> t.Vector:
+    start = t.Vector([dt.datetime(2001, 1, 1), None, dt.datetime(2003, 3, 3)], ray_type=t.Timestamp)
+    end = t.Vector(
+        [dt.datetime(2001, 1, 2), dt.datetime(2002, 2, 2), dt.datetime(2003, 3, 4)],
+        ray_type=t.Timestamp,
+    )
+    return end - start
+
+
+def test_timestamp_difference_null_reads_as_null():
+    # TYPE_TIMESPAN (16) is above TYPE_STR, so __getitem__ used to skip the
+    # null check and box the sentinel as a ~-106751-day timedelta.
+    diff = _timestamp_difference_with_null()
+    assert diff[1] is t.Null
+    assert [x is t.Null for x in diff] == [False, True, False]
+    assert diff.to_python()[1] is t.Null
+    assert diff.to_list()[1] is t.Null
+    assert diff[0].value == dt.timedelta(days=1)
+    assert "-106751" not in str(diff)
+
+
+def test_timestamp_difference_null_to_numpy_is_nat():
+    arr = _timestamp_difference_with_null().to_numpy()
+    assert arr.dtype == "timedelta64[ns]"
+    assert np.isnat(arr[1])
+    assert arr[0] == np.timedelta64(86_400_000_000_000, "ns")
+
+
+def test_timespan_vector_with_none_item():
+    v = t.Vector([dt.timedelta(seconds=1), None], ray_type=t.Timespan)
+    assert v[1] is t.Null
+    assert v[0].value == dt.timedelta(seconds=1)
+
+
+def test_timespan_largest_timedelta_in_range():
+    # int64 nanoseconds cover +/-106751 days 23:47:16.854775(807); the
+    # microsecond-aligned extremes must convert exactly.
+    hi = dt.timedelta(days=106751, seconds=85636, microseconds=854775)
+    lo = -hi
+    assert t.Timespan(hi).to_nanos() == 9_223_372_036_854_775_000
+    assert t.Timespan(lo).to_nanos() == -9_223_372_036_854_775_000
+    assert t.Timespan(hi).value == hi
+    assert t.Timespan(lo).value == lo
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        dt.timedelta(days=200_000),
+        dt.timedelta(days=-200_000),
+        dt.timedelta(days=106751, seconds=85636, microseconds=854776),
+        -dt.timedelta(days=106751, seconds=85636, microseconds=854776),
+        dt.timedelta.max,
+        dt.timedelta.min,
+    ],
+)
+def test_timespan_out_of_range_timedelta_raises(value):
+    with pytest.raises(OverflowError):
+        t.Timespan(value)
+
+
+def test_timespan_vector_out_of_range_timedelta_raises():
+    with pytest.raises(OverflowError):
+        t.Vector([dt.timedelta(days=1), dt.timedelta(days=200_000)], ray_type=t.Timespan)
+
+
+@pytest.mark.parametrize(
+    ("nanos", "expected"),
+    [
+        (1, dt.timedelta(0)),
+        (-1, dt.timedelta(0)),
+        (999, dt.timedelta(0)),
+        (-999, dt.timedelta(0)),
+        (1_999, dt.timedelta(microseconds=1)),
+        (-1_999, dt.timedelta(microseconds=-1)),
+        (-1_000, dt.timedelta(microseconds=-1)),
+    ],
+)
+def test_timespan_sub_microsecond_truncates_toward_zero(nanos, expected):
+    span = t.Timespan(nanos)
+    assert span.value == expected
+    assert span.to_nanos() == nanos
+
+
+def test_timespan_numpy_round_trip_keeps_nanos_and_nat():
+    arr = np.array([1, -1_500, "NaT", 3 * 365 * 86_400 * 10**9], dtype="timedelta64[ns]")
+    v = t.Vector.from_numpy(arr, ray_type=t.Timespan)
+    assert v[0].to_nanos() == 1
+    assert v[1].to_nanos() == -1_500
+    assert v[2] is t.Null
+    back = v.to_numpy()
+    assert back.dtype == "timedelta64[ns]"
+    np.testing.assert_array_equal(back, arr)
+
+
+def test_timespan_from_numpy_coarser_unit():
+    arr = np.array([90, "NaT"], dtype="timedelta64[s]")
+    v = t.Vector.from_numpy(arr, ray_type=t.Timespan)
+    assert v[0].value == dt.timedelta(seconds=90)
+    assert v[1] is t.Null
+
+
+def test_timestamp_difference_numpy_round_trip():
+    diff = _timestamp_difference()
+    back = t.Vector.from_numpy(diff.to_numpy(), ray_type=t.Timespan)
+    assert back.to_list() == diff.to_list()
+
+
+def test_from_numpy_timedelta_default_is_still_time():
+    # Backward compatibility: without ray_type, timedelta64 keeps mapping to Time.
+    v = t.Vector.from_numpy(np.array([3_600_000], dtype="timedelta64[ms]"))
+    assert isinstance(v[0], t.Time)
+
+
+def test_table_with_timespan_column():
+    start = t.Vector([dt.datetime(2001, 1, 1), dt.datetime(2002, 2, 2)], ray_type=t.Timestamp)
+    end = t.Vector([dt.datetime(2001, 1, 2), dt.datetime(2002, 2, 3)], ray_type=t.Timestamp)
+    table = t.Table.from_dict({"start": start, "end": end, "difference": end - start})
+    assert str(table)
+    column = table.at_column("difference")
+    assert [x.value for x in column] == [dt.timedelta(days=1), dt.timedelta(days=1)]
+    assert column.to_numpy().dtype == "timedelta64[ns]"
