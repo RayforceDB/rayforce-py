@@ -12,6 +12,18 @@ All notable changes to Rayforce-Py are documented in this file.
   comparison and the
   [rayforce-q changelog](https://github.com/RayforceDB/rayforce-q/blob/master/docs/CHANGELOG.md).
 
+### Features
+
+- **`rayforce.plugins.pyarrow.to_arrow(table)`** converts a Rayforce `Table` to
+  a `pyarrow.Table`, the counterpart of `from_arrow` (#8). PyArrow stays
+  optional (`pip install rayforce-py[parquet]`). Column order, integer widths
+  and nulls are kept; `timestamp_unit` picks the Arrow timestamp unit, and
+  conversions that would truncate or overflow raise `RayforceConversionError`.
+  Rayforce stores a zero-length string as its null, so empty strings arrive in
+  Arrow as nulls (also after a `from_arrow` round trip); strings with at least
+  one byte, such as `" "`, stay values. The result owns its buffers, so it stays
+  valid after the source `Table` is freed.
+
 ### Breaking changes
 
 - `Operation.TIMESTAMP` is removed: the core no longer has a `timestamp`
