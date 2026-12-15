@@ -124,6 +124,11 @@ def _timedelta64_to_timespan_ns(arr: t.Any) -> tuple[t.Any, t.Any]:
     factor = per_unit * count
     num, den = factor.numerator, factor.denominator
 
+    # view(np.int64) reinterprets the bytes as native int64, so an array in the
+    # opposite byte order (e.g. ">m8[ns]" on little-endian) must be swapped to
+    # native first. Unit and multiplier are kept; contiguity alone does not do this.
+    if not arr.dtype.isnative:
+        arr = arr.astype(arr.dtype.newbyteorder("="))
     raw = arr.view(np.int64)
     nat_mask = raw == _I64_NULL
     values = np.where(nat_mask, np.int64(0), raw)

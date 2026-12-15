@@ -260,6 +260,46 @@ def test_timespan_from_numpy_rejects_calendar_units(unit):
         t.Vector.from_numpy(np.array([1], dtype=f"timedelta64[{unit}]"), ray_type=t.Timespan)
 
 
+@pytest.mark.parametrize("unit", ["ns", "us", "2D", "1500ps"])
+@pytest.mark.parametrize("order", ["<", ">"])
+def test_timespan_from_numpy_byte_order_matches_native(order, unit):
+    # Regression: the raw int64 view ignored byte order, so in the opposite
+    # order 128 ns (0x80 in the low byte) read back as int64 min, i.e. NaT, and
+    # NaT read back as 128. One of "<" / ">" is always the non-native order.
+    values = [1, 128, "NaT", -1, -128, 3_600]
+    native = np.array(values, dtype=f"timedelta64[{unit}]")
+    swapped = native.astype(np.dtype(f"{order}m8[{unit}]"))
+    assert np.datetime_data(swapped.dtype) == np.datetime_data(native.dtype)
+
+    expected = t.Vector.from_numpy(native, ray_type=t.Timespan)
+    got = t.Vector.from_numpy(swapped, ray_type=t.Timespan)
+    assert got.to_list() == expected.to_list()
+    assert got[2] is t.Null
+    assert got[1] is not t.Null
+    np.testing.assert_array_equal(got.to_numpy(), expected.to_numpy())
+
+
+def test_timespan_from_numpy_non_native_values():
+    other = ">" if np.little_endian else "<"  # the non-native byte order
+    v = t.Vector.from_numpy(
+        np.array([1, 128, "NaT", -5], dtype=f"{other}m8[ns]"), ray_type=t.Timespan
+    )
+    assert v[0].to_nanos() == 1
+    assert v[1].to_nanos() == 128
+    assert v[2] is t.Null
+    assert v[3].to_nanos() == -5
+
+    scaled = t.Vector.from_numpy(np.array([3, -1], dtype=f"{other}m8[2D]"), ray_type=t.Timespan)
+    assert scaled.to_list() == [6 * 86_400 * 10**9, -2 * 86_400 * 10**9]
+
+
+def test_timespan_from_numpy_non_native_out_of_range_raises():
+    other = ">" if np.little_endian else "<"  # the non-native byte order
+    with pytest.raises(OverflowError):
+        # 2**56 days is out of range; misread with swapped bytes it was 1 day.
+        t.Vector.from_numpy(np.array([2**56], dtype=f"{other}m8[D]"), ray_type=t.Timespan)
+
+
 def test_from_numpy_timedelta_default_time_unchanged_for_ns():
     # The range check is Timespan-only; the default Time path is as before.
     v = t.Vector.from_numpy(np.array([1_500_000_000], dtype="timedelta64[ns]"))
