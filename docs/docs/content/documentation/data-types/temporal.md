@@ -98,6 +98,17 @@ Timespan(datetime.timedelta(seconds=1, microseconds=500000))
 array([86400000000000], dtype='timedelta64[ns]')
 ```
 
+A `Timespan` holds signed int64 nanoseconds, so it covers about ±106751 days; a larger `timedelta` raises `OverflowError`. `.value` returns a `datetime.timedelta`, which truncates sub-microsecond nanoseconds toward zero; use `to_nanos()` for the exact value.
+
+To convert a NumPy `timedelta64` array back into a `Timespan` vector, pass `ray_type=Timespan`. Without it, `Vector.from_numpy` maps `timedelta64` to `Time` (milliseconds since midnight), as before. Any fixed unit works, including multiples such as `timedelta64[2D]`. A value outside the `Timespan` range raises `OverflowError`; it is not wrapped. Units finer than a nanosecond (`ps`, `fs`, `as`) round toward negative infinity, as NumPy's `astype("timedelta64[ns]")` does: `-1` ps becomes `-1` ns. `NaT` becomes a null element. The calendar units `Y` and `M` have no fixed length and raise `RayforceInitError`.
+
+```python
+>>> import numpy as np
+>>> v = Vector.from_numpy(np.array([1, "NaT"], dtype="timedelta64[ns]"), ray_type=Timespan)
+>>> v[0].to_nanos()
+1
+```
+
 ### Shift Timezone
 
 The `shift_tz()` method shifts a `Timestamp` by a timezone offset, returning a new `Timestamp`. The original value is not mutated. It accepts any `datetime.tzinfo`, including `datetime.timezone` and `zoneinfo.ZoneInfo`.
