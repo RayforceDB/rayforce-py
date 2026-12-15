@@ -1,4 +1,5 @@
 import datetime as dt
+import struct
 
 import pytest
 
@@ -390,3 +391,123 @@ def test_from_arrow_single_row(pyarrow):
 
     result = from_arrow(table)
     assert_table_shape(result, rows=1, cols=3)
+
+
+def _binary_column(table):
+    return [None if v is Null or v == Null else v.value for v in table.values()[0]]
+
+
+@pytest.mark.parametrize("type_name", ["binary", "large_binary"])
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        ([b"a", b"bc"], ["a", "bc"]),
+        ([b"a", None, b"bc"], ["a", None, "bc"]),
+        ([None, b"xyz", None], [None, "xyz", None]),
+    ],
+)
+def test_from_arrow_binary_and_large_binary_values(pyarrow, type_name, items, expected):
+    # Issue #55: large_binary (int64 offsets) was read with int32 offsets, so
+    # [b"a", b"bc"] came back as [Null, "a"]; with nulls it fell back to
+    # str(bytes) reprs ("b'a'", "None").
+    arr = pyarrow.array(items, getattr(pyarrow, type_name)())
+    result = from_arrow(pyarrow.table({"b": arr}))
+    assert all(isinstance(v, String) or v == Null for v in result.values()[0])
+    assert _binary_column(result) == expected
+
+
+@pytest.mark.parametrize("type_name", ["binary", "large_binary"])
+def test_from_arrow_binary_slice_with_nonzero_offset(pyarrow, type_name):
+    arr = pyarrow.array([b"zz", b"a", None, b"bc", b"q"], getattr(pyarrow, type_name)())
+    sliced = arr.slice(1, 3)
+    assert sliced.offset == 1
+    assert _binary_column(from_arrow(pyarrow.table({"b": sliced}))) == ["a", None, "bc"]
+
+
+@pytest.mark.parametrize("type_name", ["binary", "large_binary"])
+def test_from_arrow_binary_multiple_chunks(pyarrow, type_name):
+    arrow_type = getattr(pyarrow, type_name)()
+    col = pyarrow.chunked_array(
+        [
+            pyarrow.array([b"x", b"a"], arrow_type).slice(1),
+            pyarrow.array([None, b"bc"], arrow_type),
+            pyarrow.array([b"def"], arrow_type),
+        ]
+    )
+    assert col.num_chunks == 3
+    assert _binary_column(from_arrow(pyarrow.table({"b": col}))) == ["a", None, "bc", "def"]
+
+
+def test_from_arrow_large_binary_failure_raises_instead_of_repr(pyarrow, monkeypatch):
+    # No to_pylist() fallback for binary: str(bytes) would silently store
+    # "b'a'", so a native failure surfaces as ParquetConversionError.
+    from rayforce.plugins.errors import ParquetConversionError
+    import rayforce.plugins.pyarrow as plugin
+
+    def fail(*args, **kwargs):
+        raise ValueError("forced failure")
+
+    monkeypatch.setattr(plugin.FFI, "init_vector_from_arrow_array", fail)
+    arr = pyarrow.array([b"a", b"bc"], pyarrow.large_binary())
+    with pytest.raises(ParquetConversionError, match="large_binary.*forced failure"):
+        from_arrow(pyarrow.table({"b": arr}))
+
+
+class _FakeArrowArray:
+    """Duck-typed Arrow array: ``buffers()``, ``offset`` and ``len()``."""
+
+    def __init__(self, offsets, data, length, offset=0, width=8, validity=None):
+        fmt = "<q" if width == 8 else "<i"
+        self._buffers = [validity, b"".join(struct.pack(fmt, o) for o in offsets), data]
+        self._length = length
+        self.offset = offset
+
+    def buffers(self):
+        return self._buffers
+
+    def __len__(self):
+        return self._length
+
+
+def _native_strings(arr, width):
+    from rayforce import _rayforce_c as r
+    from rayforce.types import Vector
+
+    ptr = r.init_vector_from_arrow_array(r.TYPE_STR, arr, width)
+    return [None if v == Null else v.value for v in Vector(ptr=ptr, ray_type=String)]
+
+
+def test_native_arrow_reader_int64_offsets_and_offset():
+    arr = _FakeArrowArray([0, 2, 3, 5, 5], b"zzabcd", length=3, offset=1, validity=b"\x07")
+    # Rows 1..3 of the parent: "a", "bc" (bits 1-2 valid), "" (bit 3 null).
+    assert _native_strings(arr, 8) == ["a", "bc", None]
+
+
+@pytest.mark.parametrize(
+    ("offsets", "data", "length", "offset", "validity", "message"),
+    [
+        ([0, 1], b"a", 2, 0, None, "offsets buffer too small"),
+        ([0, 2, 1], b"ab", 2, 0, None, "offset out of range"),
+        ([0, 1, 9], b"ab", 2, 0, None, "offset out of range"),
+        ([-1, 1], b"ab", 1, 0, None, "offset out of range"),
+        ([0, 1, 2], b"ab", 2, 7, None, "offsets buffer too small"),
+        ([0, 1, 2], b"ab", 2, 0, b"", "validity bitmap too small"),
+    ],
+)
+def test_native_arrow_reader_rejects_malformed_buffers(
+    offsets, data, length, offset, validity, message
+):
+    arr = _FakeArrowArray(offsets, data, length, offset=offset, validity=validity)
+    with pytest.raises(ValueError, match=message):
+        _native_strings(arr, 8)
+
+
+def test_native_arrow_reader_rejects_bad_offset_width():
+    from rayforce import _rayforce_c as r
+
+    arr = _FakeArrowArray([0, 1], b"a", 1, width=4)
+    with pytest.raises(ValueError, match="offset_width must be 4 or 8"):
+        r.init_vector_from_arrow_array(r.TYPE_STR, arr, 2)
+    # The default width stays 4 (string/binary), so existing callers are unchanged.
+    ptr = r.init_vector_from_arrow_array(r.TYPE_STR, arr)
+    assert ptr is not None

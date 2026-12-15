@@ -86,12 +86,22 @@ def _infer_ray_type_from_arrow_type(pa: t.Any, arrow_type: t.Any) -> type[RayObj
     return String
 
 
-def _vector_from_arrow_buffer(arr: t.Any, ray_type: type[RayObject]) -> Vector:
+def _is_binary(pa: t.Any, arrow_type: t.Any) -> bool:
+    return bool(pa.types.is_binary(arrow_type) or pa.types.is_large_binary(arrow_type))
+
+
+def _vector_from_arrow_buffer(
+    arr: t.Any, ray_type: type[RayObject], *, offset_width: int = 4
+) -> Vector:
+    """``offset_width`` is the byte width of a string/binary array's offsets:
+    4 for ``string``/``binary``, 8 for ``large_binary``."""
     type_code = abs(ray_type.type_code)
     if type_code not in SUPPORTED_TYPES:
         raise errors.ParquetConversionError(f"Type code {type_code} is not supported")
 
-    vector_ptr = FFI.init_vector_from_arrow_array(type_code=type_code, arrow_array=arr)
+    vector_ptr = FFI.init_vector_from_arrow_array(
+        type_code=type_code, arrow_array=arr, offset_width=offset_width
+    )
     return Vector(ptr=vector_ptr, ray_type=ray_type)
 
 
@@ -113,6 +123,23 @@ def _table_from_arrow(pa: t.Any, table: t.Any, *, strings_as_symbols: bool = Fal
 
         if ray_type in _TEMPORAL_TYPES:
             vectors[field.name] = Vector(items=arr.to_pylist(), ray_type=ray_type)
+            del arr
+            continue
+
+        if _is_binary(pa, field.type) and not strings_as_symbols:
+            # binary and large_binary share one native path, differing only
+            # in offset width; their bytes are stored as-is. There is no
+            # to_pylist() fallback: str() of bytes would yield "b'...'"
+            # reprs, so a failure is raised rather than altering values.
+            offset_width = 8 if pa.types.is_large_binary(field.type) else 4
+            try:
+                vectors[field.name] = _vector_from_arrow_buffer(
+                    arr, ray_type, offset_width=offset_width
+                )
+            except Exception as e:
+                raise errors.ParquetConversionError(
+                    f"Cannot convert {field.type} column {field.name!r}: {e}"
+                ) from e
             del arr
             continue
 
