@@ -3,6 +3,7 @@ import datetime as dt
 import numpy as np
 import pytest
 
+from rayforce import errors
 from rayforce import types as t
 from rayforce.utils import python_to_ray, ray_to_python
 
@@ -175,6 +176,95 @@ def test_timespan_from_numpy_coarser_unit():
     v = t.Vector.from_numpy(arr, ray_type=t.Timespan)
     assert v[0].value == dt.timedelta(seconds=90)
     assert v[1] is t.Null
+
+
+_I64_MAX = 2**63 - 1
+
+
+@pytest.mark.parametrize(
+    ("values", "unit"),
+    [
+        ([106_752], "D"),
+        ([-106_752], "D"),
+        ([2**47], "D"),
+        ([-(2**47)], "D"),
+        ([1, 2**47], "D"),  # one bad element rejects the whole array
+        ([53_376], "2D"),  # unit multiplier: 2 * 53_376 = 106_752 days
+        ([2**40], "W"),
+        ([9_223_372_036_854_776], "us"),
+        ([-9_223_372_036_854_776], "us"),
+    ],
+)
+def test_timespan_from_numpy_out_of_range_raises(values, unit):
+    # Regression: the cast to timedelta64[ns] ran before any range check, so
+    # numpy < 2.5 wrapped these silently (2**47 days even became NaT/null).
+    arr = np.array(values, dtype=f"timedelta64[{unit}]")
+    with pytest.raises(OverflowError):
+        t.Vector.from_numpy(arr, ray_type=t.Timespan)
+
+
+def test_timespan_from_numpy_range_boundaries():
+    days = t.Vector.from_numpy(
+        np.array([106_751, -106_751, "NaT"], dtype="timedelta64[D]"), ray_type=t.Timespan
+    )
+    assert days[0].to_nanos() == 106_751 * 86_400 * 10**9
+    assert days[1].to_nanos() == -106_751 * 86_400 * 10**9
+    assert days[2] is t.Null
+
+    doubled = t.Vector.from_numpy(np.array([53_375], dtype="timedelta64[2D]"), ray_type=t.Timespan)
+    assert doubled[0].to_nanos() == 106_750 * 86_400 * 10**9
+
+    micros = t.Vector.from_numpy(
+        np.array([9_223_372_036_854_775, -9_223_372_036_854_775], dtype="timedelta64[us]"),
+        ray_type=t.Timespan,
+    )
+    assert micros.to_list() == [9_223_372_036_854_775_000, -9_223_372_036_854_775_000]
+
+    # int64 max and -int64 max are valid; int64 min is NaT, kept as null.
+    nanos = t.Vector.from_numpy(
+        np.array([_I64_MAX, -_I64_MAX, "NaT"], dtype="timedelta64[ns]"), ray_type=t.Timespan
+    )
+    assert nanos[0].to_nanos() == _I64_MAX
+    assert nanos[1].to_nanos() == -_I64_MAX
+    assert nanos[2] is t.Null
+    np.testing.assert_array_equal(
+        nanos.to_numpy(), np.array([_I64_MAX, -_I64_MAX, "NaT"], dtype="timedelta64[ns]")
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "unit", "expected"),
+    [
+        # Sub-nanosecond values round toward negative infinity, as numpy's
+        # astype("timedelta64[ns]") does.
+        ([999, 1_000, 1_499, -1, -1_000, -1_001], "ps", [0, 1, 1, -1, -1, -2]),
+        ([1, -1], "1500ps", [1, -2]),
+        ([1_999_999, -1], "fs", [1, -1]),
+        ([-_I64_MAX], "ps", [-(_I64_MAX // 1000) - 1]),
+    ],
+)
+def test_timespan_from_numpy_fractional_nanos_floor(values, unit, expected):
+    v = t.Vector.from_numpy(np.array(values, dtype=f"timedelta64[{unit}]"), ray_type=t.Timespan)
+    assert v.to_list() == expected
+
+
+def test_timespan_from_numpy_fractional_keeps_nat():
+    v = t.Vector.from_numpy(np.array([1_500, "NaT"], dtype="timedelta64[ps]"), ray_type=t.Timespan)
+    assert v[0].to_nanos() == 1
+    assert v[1] is t.Null
+
+
+@pytest.mark.parametrize("unit", ["Y", "M"])
+def test_timespan_from_numpy_rejects_calendar_units(unit):
+    with pytest.raises(errors.RayforceInitError):
+        t.Vector.from_numpy(np.array([1], dtype=f"timedelta64[{unit}]"), ray_type=t.Timespan)
+
+
+def test_from_numpy_timedelta_default_time_unchanged_for_ns():
+    # The range check is Timespan-only; the default Time path is as before.
+    v = t.Vector.from_numpy(np.array([1_500_000_000], dtype="timedelta64[ns]"))
+    assert isinstance(v[0], t.Time)
+    assert v[0].value == dt.time(0, 0, 1, 500_000)
 
 
 def test_timestamp_difference_numpy_round_trip():
