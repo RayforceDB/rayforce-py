@@ -32,8 +32,11 @@ All notable changes to Rayforce-Py are documented in this file.
   `datetime.timedelta`, and `to_numpy` gives `timedelta64[ns]`. Null elements
   read as `Null` (or `NaT` in NumPy), `Vector.from_numpy(arr, ray_type=Timespan)`
   converts `timedelta64` back without losing nanoseconds (plain `timedelta64`
-  still maps to `Time`), and a `timedelta` outside the int64-nanosecond range
-  (about ±106751 days) raises `OverflowError`.
+  still maps to `Time`), and a `timedelta` or `timedelta64` outside the
+  int64-nanosecond range (about ±106751 days) raises `OverflowError` instead of
+  wrapping. `from_numpy` floors sub-nanosecond units (`ps`, `fs`, `as`) as
+  NumPy does, rejects the calendar units `Y` and `M`, and reads arrays in
+  either byte order (e.g. big-endian `>m8[ns]`) correctly.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
