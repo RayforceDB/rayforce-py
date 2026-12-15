@@ -379,20 +379,25 @@ def test_from_arrow_result_survives_arrow_source_release(pyarrow):
     pa = pyarrow
     n = 50_000
     baseline = pa.total_allocated_bytes()
+    # Non-empty strings only: Rayforce stores a zero-length string as its null,
+    # so "" would read back as None regardless of buffer lifetime (see the
+    # null contract tests below).
     source = pa.table(
         {
             "i64": pa.array([None if i % 11 == 0 else i for i in range(n)], pa.int64()),
-            "s": pa.array(["" if i % 2 else f"v{i}" for i in range(n)], pa.string()),
+            "s": pa.array([f"w{i}" if i % 2 else f"v{i}" for i in range(n)], pa.string()),
         }
     )
     source_bytes = pa.total_allocated_bytes() - baseline
     converted = from_arrow(source)
+    before_release = to_arrow(converted)
+    held = pa.total_allocated_bytes()
 
     del source
     gc.collect()
     # The Arrow buffers are really released (Rayforce copied, it holds no
     # reference to them) ...
-    assert pa.total_allocated_bytes() - baseline < source_bytes // 2
+    assert held - pa.total_allocated_bytes() > source_bytes // 2
     # ... and reallocating them with other bytes does not change the copy.
     churn = pa.table(
         {
@@ -402,42 +407,76 @@ def test_from_arrow_result_survives_arrow_source_release(pyarrow):
     )
 
     back = to_arrow(converted)
+    assert back.equals(before_release)
     assert back.column("i64").null_count == len(range(0, n, 11))
     assert back.column("i64")[1].as_py() == 1
     assert back.column("i64")[n - 1].as_py() == n - 1
     assert back.column("s")[0].as_py() == "v0"
-    assert back.column("s")[1].as_py() == ""
+    assert back.column("s")[1].as_py() == "w1"
+    assert back.column("s")[n - 1].as_py() == f"w{n - 1}"
     assert back.column("s").null_count == 0
     assert churn.num_rows == n
 
 
 # --- Null vs empty string ---------------------------------------------------
+# Rayforce has one "missing string" state: a zero-length payload is the null
+# (core ray_vec_is_null for STR/SYM). Arrow's "" and null therefore both come
+# back as null; any string with at least one byte stays a non-null value.
 
 
-def test_to_arrow_distinguishes_null_from_empty_string(pyarrow):
+@pytest.mark.parametrize("ray_type", [String, Symbol], ids=["String", "Symbol"])
+def test_to_arrow_exports_empty_string_as_null(pyarrow, ray_type):
     pa = pyarrow
-    table = Table({"s": Vector(items=["", None, "x", ""], ray_type=String)})
+    table = Table({"s": Vector(items=["", None, "x", ""], ray_type=ray_type)})
 
     column = to_arrow(table).column("s")
 
     assert column.type == pa.string()
-    assert column.to_pylist() == ["", None, "x", ""]
-    assert column.is_null().to_pylist() == [False, True, False, False]
-    assert column.null_count == 1
+    assert column.to_pylist() == [None, None, "x", None]
+    assert column.null_count == 3
+
+
+@pytest.mark.parametrize("ray_type", [String, Symbol], ids=["String", "Symbol"])
+def test_to_arrow_keeps_non_empty_blank_strings(pyarrow, ray_type):
+    table = Table({"s": Vector(items=[" ", "\x00", "\t", "a"], ray_type=ray_type)})
+
+    column = to_arrow(table).column("s")
+
+    assert column.to_pylist() == [" ", "\x00", "\t", "a"]
+    assert column.null_count == 0
 
 
 @pytest.mark.parametrize(
-    ("values", "null_count"),
-    [(["", ""], 0), ([None, None], 2), (["", None, "a"], 1)],
+    ("values", "expected"),
+    [
+        (["", ""], [None, None]),
+        ([None, None], [None, None]),
+        (["", None, "a"], [None, None, "a"]),
+    ],
     ids=["all-empty", "all-null", "mixed"],
 )
-def test_string_null_and_empty_round_trip(pyarrow, values, null_count):
+def test_string_empty_round_trips_as_null(pyarrow, values, expected):
     pa = pyarrow
     original = pa.table({"s": pa.array(values, pa.string())})
 
     result = to_arrow(from_arrow(original))
 
-    assert result.column("s").null_count == null_count
+    assert result.column("s").null_count == expected.count(None)
+    assert result.equals(pa.table({"s": pa.array(expected, pa.string())}))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [[" ", None, "a"], ["\x00", " "], ["b"]],
+    ids=["space-and-null", "nul-and-space", "single"],
+)
+def test_string_non_empty_round_trip_is_exact(pyarrow, values):
+    pa = pyarrow
+    original = pa.table({"s": pa.array(values, pa.string())})
+
+    result = to_arrow(from_arrow(original))
+
+    assert result.column("s").null_count == values.count(None)
     assert result.equals(original)
 
 
