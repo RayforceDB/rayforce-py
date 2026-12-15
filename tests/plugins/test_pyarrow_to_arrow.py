@@ -1,4 +1,5 @@
 import datetime as dt
+import gc
 import sys
 import uuid
 
@@ -331,3 +332,139 @@ def test_arrow_round_trip_tz_aware_timestamp(pyarrow):
     original = pa.table({"ts": pa.array([1_000, None], pa.timestamp("ms", tz="UTC"))})
 
     assert to_arrow(from_arrow(original), timestamp_unit="ms").equals(original)
+
+
+# --- Ownership: results must not alias the source's memory ------------------
+
+
+@pytest.mark.usefixtures("pyarrow")
+def test_to_arrow_result_survives_source_destruction_and_reuse():
+    n = 4_096
+    ints = [None if i % 7 == 0 else i for i in range(n)]
+    strs = ["" if i % 5 == 0 else None if i % 3 == 0 else f"s{i}" for i in range(n)]
+    source = Table(
+        {
+            "i64": Vector(items=ints, ray_type=I64),
+            "f64": Vector.from_numpy(np.arange(n, dtype=np.float64) / 4),
+            "s": Vector(items=strs, ray_type=String),
+            "ts": _ns_timestamps(*range(0, n * 1_000, 1_000)),
+        }
+    )
+    result = to_arrow(source)
+    expected = result.to_pydict()
+
+    del source
+    gc.collect()
+    # Same-shaped vectors with other values, so a freed block that the result
+    # still pointed into would be reused and overwritten.
+    churn = [
+        Table(
+            {
+                "i64": Vector.from_numpy(np.full(n, -1, dtype=np.int64)),
+                "f64": Vector.from_numpy(np.full(n, -1.0)),
+                "s": Vector(items=["zzzz"] * n, ray_type=String),
+                "ts": _ns_timestamps(*([-1] * n)),
+            }
+        )
+        for _ in range(8)
+    ]
+
+    result.validate(full=True)
+    assert result.to_pydict() == expected
+    assert result.column("i64").null_count == len([v for v in ints if v is None])
+    assert len(churn) == 8  # kept alive while the result is read
+
+
+def test_from_arrow_result_survives_arrow_source_release(pyarrow):
+    pa = pyarrow
+    n = 50_000
+    baseline = pa.total_allocated_bytes()
+    source = pa.table(
+        {
+            "i64": pa.array([None if i % 11 == 0 else i for i in range(n)], pa.int64()),
+            "s": pa.array(["" if i % 2 else f"v{i}" for i in range(n)], pa.string()),
+        }
+    )
+    source_bytes = pa.total_allocated_bytes() - baseline
+    converted = from_arrow(source)
+
+    del source
+    gc.collect()
+    # The Arrow buffers are really released (Rayforce copied, it holds no
+    # reference to them) ...
+    assert pa.total_allocated_bytes() - baseline < source_bytes // 2
+    # ... and reallocating them with other bytes does not change the copy.
+    churn = pa.table(
+        {
+            "i64": pa.array(np.full(n, -9, dtype=np.int64)),
+            "s": pa.array(["xxxxxxx"] * n, pa.string()),
+        }
+    )
+
+    back = to_arrow(converted)
+    assert back.column("i64").null_count == len(range(0, n, 11))
+    assert back.column("i64")[1].as_py() == 1
+    assert back.column("i64")[n - 1].as_py() == n - 1
+    assert back.column("s")[0].as_py() == "v0"
+    assert back.column("s")[1].as_py() == ""
+    assert back.column("s").null_count == 0
+    assert churn.num_rows == n
+
+
+# --- Null vs empty string ---------------------------------------------------
+
+
+def test_to_arrow_distinguishes_null_from_empty_string(pyarrow):
+    pa = pyarrow
+    table = Table({"s": Vector(items=["", None, "x", ""], ray_type=String)})
+
+    column = to_arrow(table).column("s")
+
+    assert column.type == pa.string()
+    assert column.to_pylist() == ["", None, "x", ""]
+    assert column.is_null().to_pylist() == [False, True, False, False]
+    assert column.null_count == 1
+
+
+@pytest.mark.parametrize(
+    ("values", "null_count"),
+    [(["", ""], 0), ([None, None], 2), (["", None, "a"], 1)],
+    ids=["all-empty", "all-null", "mixed"],
+)
+def test_string_null_and_empty_round_trip(pyarrow, values, null_count):
+    pa = pyarrow
+    original = pa.table({"s": pa.array(values, pa.string())})
+
+    result = to_arrow(from_arrow(original))
+
+    assert result.column("s").null_count == null_count
+    assert result.equals(original)
+
+
+# --- Zero rows --------------------------------------------------------------
+
+
+def test_to_arrow_zero_rows_is_valid_and_concatenable(pyarrow):
+    pa = pyarrow
+    columns = {
+        "i64": (I64, [1, None]),
+        "f64": (F64, [0.5, None]),
+        "s": (String, ["", None]),
+        "ts": (Timestamp, [dt.datetime(2024, 1, 1, tzinfo=UTC), None]),
+    }
+    empty = to_arrow(Table({k: Vector(items=[], ray_type=rt) for k, (rt, _) in columns.items()}))
+    full = to_arrow(Table({k: Vector(items=v, ray_type=rt) for k, (rt, v) in columns.items()}))
+
+    empty.validate(full=True)
+    assert empty.num_rows == 0
+    assert all(c.null_count == 0 for c in empty.columns)
+    assert empty.schema == full.schema
+    assert pa.concat_tables([empty, full, empty]).equals(full)
+
+
+@pytest.mark.usefixtures("pyarrow")
+def test_from_arrow_rejects_zero_row_to_arrow_output():
+    empty = to_arrow(Table({"s": Vector(items=[], ray_type=String)}))
+
+    with pytest.raises(ValueError, match="Cannot convert empty Table"):
+        from_arrow(empty)
