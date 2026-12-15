@@ -26,6 +26,19 @@ All notable changes to Rayforce-Py are documented in this file.
 
 ### Fixes
 
+- A `Timespan` value, such as the difference of two `Timestamp` vectors, can
+  be read: printing it, `to_python`, `to_list` and `to_numpy` raised
+  `RayforceConversionError` (#25). `Timespan` is a new type that maps to
+  `datetime.timedelta`, and `to_numpy` gives `timedelta64[ns]`. Null elements
+  read as `Null` (or `NaT` in NumPy), `Vector.from_numpy(arr, ray_type=Timespan)`
+  converts `timedelta64` back without losing nanoseconds (plain `timedelta64`
+  still maps to `Time`), and a `timedelta` or `timedelta64` outside the
+  int64-nanosecond range (about ±106751 days) raises `OverflowError` instead of
+  wrapping. `from_numpy` floors sub-nanosecond units (`ps`, `fs`, `as`) as
+  NumPy does, rejects the calendar units `Y` and `M`, and reads arrays in
+  either byte order (e.g. big-endian `>m8[ns]`) correctly, including
+  non-contiguous views such as `arr[::2]` or `arr[::-1]`, where only the
+  selected elements are converted and range-checked.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
