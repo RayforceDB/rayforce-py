@@ -95,6 +95,21 @@ def _vector_from_arrow_buffer(arr: t.Any, ray_type: type[RayObject]) -> Vector:
     return Vector(ptr=vector_ptr, ray_type=ray_type)
 
 
+def _arrow_array_for_buffer(pa: t.Any, arr: t.Any) -> t.Any:
+    """Return ``arr`` in the layout the Arrow buffer fast path reads: 32-bit
+    string offsets and a zero array offset. The fast path indexes
+    ``buffers()`` from position 0 and reads string offsets as int32, so a
+    ``large_string`` array (int64 offsets) or a slice with a nonzero
+    ``offset`` would otherwise be misread. Casting a ``large_string`` whose
+    data exceeds the int32 offset range raises, and the caller then falls
+    back to ``to_pylist()``."""
+    if pa.types.is_large_string(arr.type):
+        arr = arr.cast(pa.string())
+    if arr.offset != 0:
+        arr = pa.concat_arrays([arr])
+    return arr
+
+
 def _table_from_arrow(pa: t.Any, table: t.Any, *, strings_as_symbols: bool = False) -> Table:
     """Convert a ``pyarrow.Table`` to a Rayforce ``Table``. Handles zero-row
     tables (used by ``load_parquet`` for schema-only files). When
@@ -125,12 +140,15 @@ def _table_from_arrow(pa: t.Any, table: t.Any, *, strings_as_symbols: bool = Fal
             continue
 
         try:
-            vectors[field.name] = _vector_from_arrow_buffer(arr, ray_type)
+            vectors[field.name] = _vector_from_arrow_buffer(
+                _arrow_array_for_buffer(pa, arr), ray_type
+            )
         except Exception:
             values = arr.to_pylist()
             if ray_type == String:
                 vectors[field.name] = Vector(
-                    items=[String(str(v)) for v in values], ray_type=String
+                    items=[None if v is None else String(str(v)) for v in values],
+                    ray_type=String,
                 )
             else:
                 vectors[field.name] = Vector(items=values, ray_type=ray_type)
