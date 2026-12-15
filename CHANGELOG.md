@@ -29,6 +29,16 @@ All notable changes to Rayforce-Py are documented in this file.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
+- **The [parted table guide](https://py.rayforcedb.com/content/documentation/data-types/table/splayed-and-parted.html)
+  now says how partition directories must be named** (#17). `Table.from_parted`
+  only reads directories named as dotted dates (`2001.01.01`, the Rayforce date
+  format) or as plain integers; a hyphenated `2001-01-01` is not a partition.
+  When no directory under the root qualifies, `from_parted` raises
+  `no partition directories`. When some qualify and others do not, the others
+  are skipped without an error and their rows are missing from the result. The
+  guide has a runnable example, names the added `date` or `part` column, and
+  corrects the `symlink` and `symfile` parameter descriptions. Documentation
+  only: behaviour is unchanged.
 
 ## **`2.4.0`**
 
