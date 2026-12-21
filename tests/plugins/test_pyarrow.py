@@ -390,3 +390,75 @@ def test_from_arrow_single_row(pyarrow):
 
     result = from_arrow(table)
     assert_table_shape(result, rows=1, cols=3)
+
+
+def _column(table, name):
+    vec = table.at_column(name)
+    return [None if vec[i] is Null else vec[i].value for i in range(len(vec))]
+
+
+@pytest.mark.parametrize(
+    "values, arrow_type",
+    [
+        ([1, -2, None, 4, 5, 6, None, 8], "int64"),
+        ([1, -2, None, 4, 5, 6, None, 8], "int32"),
+        ([1, -2, None, 4, 5, 6, None, 8], "int16"),
+        ([1, -2, None, 4, 5, 6, None, 8], "int8"),
+        ([1, 2, None, 4, 5, 6, None, 8], "uint16"),
+        ([1, 2, None, 4, 5, 6, None, 8], "uint32"),
+        ([1.5, -2.5, None, 4.0, 5.0, 6.0, None, 8.0], "float64"),
+        ([1.5, -2.5, None, 4.0, 5.0, 6.0, None, 8.0], "float32"),
+        ([True, False, True, True, False, False, True, False], "bool_"),
+        (["a", "bb", None, "dddd", "e", "f", None, "hh"], "string"),
+        (["a", "bb", None, "dddd", "e", "f", None, "hh"], "large_string"),
+    ],
+)
+@pytest.mark.parametrize("offset, length", [(1, 5), (3, 5), (7, 1), (0, 3)])
+def test_from_arrow_sliced_array(values, arrow_type, offset, length):
+    # A slice shares its parent's buffers; the fast path used to read them from
+    # the start (wrong rows) and to reinterpret float32/int8/uint16 bytes.
+    pa = pytest.importorskip("pyarrow")
+    arr = pa.array(values, getattr(pa, arrow_type)()).slice(offset, length)
+    table = from_arrow(pa.table({"c": arr}))
+    assert _column(table, "c") == arr.to_pylist()
+
+
+def test_from_arrow_sliced_table():
+    pa = pytest.importorskip("pyarrow")
+    src = pa.table({"a": list(range(100)), "s": [str(i) for i in range(100)]}).slice(37, 20)
+    table = from_arrow(src)
+    assert _column(table, "a") == list(range(37, 57))
+    assert _column(table, "s") == [str(i) for i in range(37, 57)]
+
+
+def test_arrow_fast_path_rejects_bad_string_offsets():
+    from rayforce import _rayforce_c as r
+
+    class Fake:
+        def __init__(self, offsets):
+            self._buffers = [None, offsets, b"abc"]
+
+        def buffers(self):
+            return self._buffers
+
+        def __len__(self):
+            return 2
+
+    import struct
+
+    for offsets in ([0, 1], [0, 2, 1], [0, 1, 99], [-1, 1, 2]):
+        with pytest.raises(ValueError):
+            r.init_vector_from_arrow_array(
+                r.TYPE_STR, Fake(struct.pack(f"<{len(offsets)}i", *offsets))
+            )
+
+
+@pytest.mark.parametrize("arrow_type", ["string", "large_string", "binary", "large_binary"])
+def test_from_arrow_string_like_layouts(arrow_type):
+    pa = pytest.importorskip("pyarrow")
+    typ = getattr(pa, arrow_type)()
+    raw = ["zz", "a", None, "bc"]
+    values = [v.encode() if v and "binary" in arrow_type else v for v in raw]
+    arr = pa.array(values, typ)
+    assert _column(from_arrow(pa.table({"s": arr})), "s") == ["zz", "a", None, "bc"]
+    assert _column(from_arrow(pa.table({"s": arr[1:]})), "s") == ["a", None, "bc"]

@@ -222,6 +222,21 @@ ray_t *raypy_build_table(const int64_t *col_ids, ray_t *const *cols,
       ray_release(tbl);
       return ray_error("table column is null", NULL);
     }
+    /* The engine trusts every column to hold the same number of rows; a
+     * ragged table or an atom column makes joins/gathers read out of bounds. */
+    if (cols[i]->type < 0) {
+      ray_release(tbl);
+      return ray_error("type", "table column %lld is a scalar, not a vector",
+                       (long long)i);
+    }
+    if (cols[i]->len != cols[0]->len) {
+      ray_release(tbl);
+      return ray_error("length",
+                       "table columns must have equal length: column 0 has "
+                       "%lld rows, column %lld has %lld",
+                       (long long)cols[0]->len, (long long)i,
+                       (long long)cols[i]->len);
+    }
     /* ray_table_add_col retains the column internally and may return a new
      * pointer on realloc. */
     ray_t *res = ray_table_add_col(tbl, col_ids[i], cols[i]);
@@ -889,11 +904,13 @@ static ray_t *convert_py_item_to_ray(PyObject *item, int type_code) {
   if (PyObject_HasAttrString(item, "ptr")) {
     PyObject *ptr_attr = PyObject_GetAttrString(item, "ptr");
     if (ptr_attr != NULL && PyObject_TypeCheck(ptr_attr, &RayObjectType)) {
-      RayObject *ray_obj = (RayObject *)ptr_attr;
-      if (ray_obj->obj != NULL) {
-        ray_retain(ray_obj->obj);
-        Py_XDECREF(ptr_attr);
-        return ray_obj->obj;
+      /* `ptr` may be a property building a fresh wrapper, so the DECREF can
+       * free it: take the pointer out first. */
+      ray_t *obj = ((RayObject *)ptr_attr)->obj;
+      if (obj != NULL) {
+        ray_retain(obj);
+        Py_DECREF(ptr_attr);
+        return obj;
       }
     }
     Py_XDECREF(ptr_attr);

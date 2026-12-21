@@ -52,6 +52,9 @@ _RAY_TO_NUMPY: dict[int, str] = {
     r.TYPE_I64: "int64",
     r.TYPE_F32: "float32",
     r.TYPE_F64: "float64",
+    r.TYPE_DATE: "int32",
+    r.TYPE_TIME: "int32",
+    r.TYPE_TIMESTAMP: "int64",
 }
 # Auto-widen numpy dtypes that have no direct rayforce equivalent
 _NUMPY_WIDEN: dict[str, str] = {
@@ -80,11 +83,9 @@ _NUMPY_DTYPES: dict[int, t.Any] = {
 }
 
 
-def _apply_null_mask(vec: Vector, mask: t.Any) -> None:
-    if not mask.any():
-        return
-    for idx in np.flatnonzero(mask).tolist():
-        FFI.vec_set_null(vec.ptr, int(idx), is_null=True)
+def _check_range(values: t.Any, valid: t.Any, lo: int, hi: int, what: str) -> None:
+    if ((values[valid] < lo) | (values[valid] > hi)).any():
+        raise errors.RayforceInitError(f"numpy array holds values outside the {what} range")
 
 
 class Vector(
@@ -195,7 +196,9 @@ class Vector(
     def to_list(self) -> list:
         fmt_info = _RAW_FORMATS.get(FFI.get_obj_type(self.ptr))
         if fmt_info is None:
-            return [el.value for el in self]  # Fallback
+            from rayforce.types.null import Null
+
+            return [el if el is Null else el.value for el in self]  # Fallback
         fmt_char, _ = fmt_info
         values = list(struct.unpack(f"<{len(self)}{fmt_char}", FFI.read_vector_raw(self.ptr)))
         # The raw buffer carries each null's sentinel; surface it as Null to match
@@ -211,6 +214,19 @@ class Vector(
         n = len(self)
         if n == 0:
             return np.zeros(0, dtype=bool)
+        if (dtype := _NUMPY_DTYPES.get(FFI.get_obj_type(self.ptr))) is not None:
+            # Nulls are in-band sentinels gated by a vec-level flag, so compare
+            # the payload in bulk and probe the flag once through one element.
+            raw = np.frombuffer(FFI.read_vector_raw(self.ptr), dtype=dtype)
+            if raw.dtype.kind == "f":
+                mask = np.isnan(raw)
+            elif raw.dtype.kind == "i":
+                mask = raw == np.iinfo(raw.dtype).min
+            else:
+                return np.zeros(n, dtype=bool)
+            if mask.any() and not FFI.vec_is_null(self.ptr, int(mask.argmax())):
+                mask = np.zeros(n, dtype=bool)
+            return mask
         return np.fromiter(
             (FFI.vec_is_null(self.ptr, i) for i in range(n)),
             dtype=bool,
@@ -221,7 +237,12 @@ class Vector(
         type_code = FFI.get_obj_type(self.ptr)
         dtype = _NUMPY_DTYPES.get(type_code)
         if dtype is None:
-            return np.array(self.to_list())
+            from rayforce.types.null import Null
+
+            # A null symbol/string is the empty one; a null GUID has no value.
+            fill = None if type_code == r.TYPE_GUID else ""
+            items = [fill if x is Null else x for x in self.to_list()]
+            return np.array(items, dtype=object if type_code == r.TYPE_GUID else None)
         raw = np.frombuffer(FFI.read_vector_raw(self.ptr), dtype=dtype)
         if type_code == r.TYPE_TIMESTAMP:
             null_mask = self._null_mask()
@@ -260,13 +281,46 @@ class Vector(
                 f"from_numpy requires a 1-D array, got {arr.ndim}-D array with shape {arr.shape}"
             )
 
+        if isinstance(arr, np.ma.MaskedArray) and np.ma.is_masked(arr):
+            raise errors.RayforceInitError(
+                "from_numpy does not support masked values; call .filled() or .compressed() first"
+            )
+
+        if not arr.dtype.isnative:
+            # The raw buffer is copied as-is, so it has to be in machine byte order.
+            arr = arr.astype(arr.dtype.newbyteorder("="))
         arr = np.ascontiguousarray(arr)
 
         if ray_type is not None and arr.dtype.kind not in ("M", "m"):
+            if isinstance(ray_type, bool) or not (
+                isinstance(ray_type, int) or isinstance(getattr(ray_type, "type_code", None), int)
+            ):
+                raise errors.RayforceInitError(f"Invalid ray_type: {ray_type!r}")
             type_code = abs(ray_type if isinstance(ray_type, int) else ray_type.type_code)
             target_dtype = _RAY_TO_NUMPY.get(type_code)
-            if target_dtype is not None and arr.dtype.name != target_dtype:
-                arr = np.ascontiguousarray(arr.astype(target_dtype))
+            if target_dtype is None:
+                if type_code not in (r.TYPE_SYMBOL, r.TYPE_STR, r.TYPE_GUID):
+                    raise errors.RayforceInitError(
+                        f"from_numpy cannot build a vector of ray_type {ray_type!r}"
+                    )
+                items = arr.tolist()
+                if arr.dtype.kind == "S":
+                    items = [x.decode() for x in items]
+                try:
+                    return cls(items=items, ray_type=type_code)
+                except (TypeError, ValueError, RuntimeError) as e:
+                    raise errors.RayforceInitError(
+                        f"Cannot convert numpy dtype '{arr.dtype.name}' to ray_type {ray_type!r}: {e}"
+                    ) from e
+            if arr.dtype.name != target_dtype:
+                # Never reinterpret raw bytes of another dtype (object arrays hold
+                # pointers): convert the values, or refuse.
+                try:
+                    arr = np.ascontiguousarray(arr.astype(target_dtype))
+                except (TypeError, ValueError, OverflowError) as e:
+                    raise errors.RayforceInitError(
+                        f"Cannot convert numpy dtype '{arr.dtype.name}' to ray_type {ray_type!r}: {e}"
+                    ) from e
             return cls(ptr=FFI.init_vector_from_raw_buffer(type_code, len(arr), arr.data))
 
         if (maybe_code := _NUMPY_TO_RAY.get(arr.dtype.name)) is not None:
@@ -284,48 +338,66 @@ class Vector(
             if resolution == "D":
                 raw_i64 = arr.view(np.int64)
                 nat_mask = raw_i64 == _I64_NULL
+                # int32 min is the null sentinel, so the valid range starts above it
+                _check_range(
+                    raw_i64,
+                    ~nat_mask,
+                    int(_I32_NULL) + 1 + _EPOCH_OFFSET_DAYS,
+                    np.iinfo(np.int32).max + _EPOCH_OFFSET_DAYS,
+                    "Date",
+                )
                 int_arr = (raw_i64 - _EPOCH_OFFSET_DAYS).astype(np.int32)
-                if nat_mask.any():
-                    int_arr[nat_mask] = _I32_NULL
-                vec = cls(
+                int_arr[nat_mask] = _I32_NULL
+                return cls(
                     ptr=FFI.init_vector_from_raw_buffer(r.TYPE_DATE, len(int_arr), int_arr.data)
                 )
-                _apply_null_mask(vec, nat_mask)
-                return vec
             # Any other resolution -> convert to ns -> Timestamp
             ns_view = arr.astype("datetime64[ns]").view(np.int64)
             nat_mask = ns_view == _I64_NULL
+            _check_range(
+                ns_view,
+                ~nat_mask,
+                int(_I64_NULL) + 1 + _EPOCH_OFFSET_NS,
+                np.iinfo(np.int64).max,
+                "Timestamp",
+            )
             ns_arr = ns_view.copy()
             ns_arr[~nat_mask] -= _EPOCH_OFFSET_NS
             # NaT positions keep int64 min (= rayforce null sentinel)
-            vec = cls(
+            return cls(
                 ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIMESTAMP, len(ns_arr), ns_arr.data)
             )
-            _apply_null_mask(vec, nat_mask)
-            return vec
 
         # timedelta64 -> Time (milliseconds since midnight)
         if arr.dtype.kind == "m":
             arr_ms = arr.astype("timedelta64[ms]")
             raw_i64 = arr_ms.view(np.int64)
             nat_mask = raw_i64 == _I64_NULL
+            _check_range(raw_i64, ~nat_mask, int(_I32_NULL) + 1, np.iinfo(np.int32).max, "Time")
             int_arr = raw_i64.astype(np.int32)
-            if nat_mask.any():
-                int_arr[nat_mask] = _I32_NULL
-            vec = cls(ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIME, len(int_arr), int_arr.data))
-            _apply_null_mask(vec, nat_mask)
-            return vec
+            int_arr[nat_mask] = _I32_NULL
+            return cls(ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIME, len(int_arr), int_arr.data))
 
         # String/object arrays
         if arr.dtype.kind in ("U", "S", "O"):
             items = arr.tolist()
             if arr.dtype.kind == "S":
                 items = [x.decode() if isinstance(x, bytes) else x for x in items]
-            # Detect UUID objects in object arrays → GUID vector
-            if arr.dtype.kind == "O" and items and isinstance(items[0], uuid.UUID):
-                from rayforce.types.scalars.other.guid import GUID
+            if arr.dtype.kind == "O":
+                # Object arrays carry anything: accept all-str or all-UUID (None is
+                # a null), and name the offender instead of failing deep in C.
+                first = next((x for x in items if x is not None), None)
+                want: type = uuid.UUID if isinstance(first, uuid.UUID) else str
+                for x in items:
+                    if x is not None and not isinstance(x, want):
+                        raise errors.RayforceInitError(
+                            f"Object array must hold only {want.__name__} values (or None), "
+                            f"got {type(x).__name__}; pass a typed array or ray_type"
+                        )
+                if want is uuid.UUID:
+                    from rayforce.types.scalars.other.guid import GUID
 
-                return cls(items=items, ray_type=GUID)
+                    return cls(items=items, ray_type=GUID)
             return cls(items=items, ray_type=Symbol)
 
         raise errors.RayforceInitError(

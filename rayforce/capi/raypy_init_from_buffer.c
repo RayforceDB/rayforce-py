@@ -76,8 +76,26 @@ static void apply_optional_null_bitmap_py(ray_t *vec, PyObject *py,
     PyErr_Clear();
     return;
   }
-  apply_null_bitmap(vec, (const unsigned char *)view.buf, length);
+  if ((size_t)view.len >= ((size_t)length + 7) / 8)
+    apply_null_bitmap(vec, (const unsigned char *)view.buf, length);
   PyBuffer_Release(&view);
+}
+
+/* Check that Arrow int32 string offsets stay inside both buffers before any
+ * of them is dereferenced. Sets ValueError and returns -1 if not. */
+static int check_arrow_string_offsets(const Py_buffer *offsets_view,
+                                      const Py_buffer *data_view,
+                                      Py_ssize_t length) {
+  const int32_t *offsets = (const int32_t *)offsets_view->buf;
+  int ok = (size_t)offsets_view->len / sizeof(int32_t) > (size_t)length &&
+           offsets[0] >= 0;
+  for (Py_ssize_t i = 0; ok && i < length; i++)
+    ok = offsets[i] <= offsets[i + 1];
+  if (ok && (Py_ssize_t)offsets[length] > data_view->len)
+    ok = 0;
+  if (!ok)
+    PyErr_SetString(PyExc_ValueError, "Invalid Arrow string offsets");
+  return ok ? 0 : -1;
 }
 
 // Bulk memcpy from raw buffer (numpy arrays, bytes, etc.)
@@ -123,26 +141,32 @@ PyObject *raypy_init_vector_from_raw_buffer(PyObject *self, PyObject *args) {
     return NULL;
   }
 
-  size_t expected_size = (size_t)length * element_size;
-  if ((size_t)buffer_view.len < expected_size) {
+  /* Divide instead of multiplying: length * element_size can wrap. */
+  if ((size_t)length > (size_t)buffer_view.len / element_size) {
     PyBuffer_Release(&buffer_view);
     PyErr_SetString(PyExc_ValueError, "Buffer too small for given length");
     return NULL;
   }
 
-  ray_t *ray_obj = ray_vec_new((int8_t)vector_type_code, (int64_t)length);
+  /* ray_vec_from_raw copies the payload and scans it for null sentinels to
+   * set HAS_NULLS; a bare memcpy leaves NaN/INT_MIN/NaT unflagged, and the
+   * engine's no-null fast paths then treat them as ordinary data. */
+  ray_t *ray_obj = ray_vec_from_raw((int8_t)vector_type_code, buffer_view.buf,
+                                    (int64_t)length);
+  PyBuffer_Release(&buffer_view);
   if (ray_obj == NULL || RAY_IS_ERR(ray_obj)) {
     if (ray_obj)
       ray_release(ray_obj);
-    PyBuffer_Release(&buffer_view);
     PyErr_SetString(PyExc_RuntimeError, "Failed to create vector");
     return NULL;
   }
-
-  memcpy(ray_data(ray_obj), buffer_view.buf, expected_size);
-  ray_obj->len = length;
-
-  PyBuffer_Release(&buffer_view);
+  if (vector_type_code == RAY_BOOL) {
+    /* A bool buffer built by view()/frombuffer can hold bytes other than 0/1;
+     * the engine groups and compares B8 by raw byte. */
+    unsigned char *bytes = (unsigned char *)ray_data(ray_obj);
+    for (Py_ssize_t i = 0; i < length; i++)
+      bytes[i] = bytes[i] != 0;
+  }
   return raypy_wrap_ray_object(ray_obj);
 }
 
@@ -202,6 +226,12 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
     if (rc < 0)
       return NULL;
 
+    if (check_arrow_string_offsets(&offsets_view, &data_view, length) < 0) {
+      PyBuffer_Release(&offsets_view);
+      PyBuffer_Release(&data_view);
+      Py_XDECREF(null_bitmap_py);
+      return NULL;
+    }
     const int32_t *offsets = (const int32_t *)offsets_view.buf;
     const char *data = (const char *)data_view.buf;
     ray_t *ray_obj = ray_sym_vec_new(RAY_SYM_W64, (int64_t)length);
@@ -259,6 +289,12 @@ PyObject *raypy_init_vector_from_arrow_array(PyObject *self, PyObject *args) {
     if (rc < 0)
       return NULL;
 
+    if (check_arrow_string_offsets(&offsets_view, &data_view, length) < 0) {
+      PyBuffer_Release(&offsets_view);
+      PyBuffer_Release(&data_view);
+      Py_XDECREF(null_bitmap_py);
+      return NULL;
+    }
     const int32_t *offsets = (const int32_t *)offsets_view.buf;
     const char *data = (const char *)data_view.buf;
     ray_t *ray_obj = ray_vec_new(RAY_STR, (int64_t)length);

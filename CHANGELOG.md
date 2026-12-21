@@ -24,8 +24,43 @@ All notable changes to Rayforce-Py are documented in this file.
   or Parquet reads as a null (core #1828), and `within` of mismatched types
   raises `type` (core #1934).
 
+- A table whose columns differ in length, or whose column is a scalar, is
+  rejected at construction with `RayforceLengthError` / `RayforceTypeError`.
+  It used to be accepted, and a join over it could read out of bounds and crash.
+- A numpy array holding a null sentinel (`NaN`, the minimum `int16`/`int32`/
+  `int64`) converts to a vector that reads those elements as `Null`, as the
+  engine does; `v[i]` used to return a scalar wrapping `None`.
+- `Vector.from_numpy` raises `RayforceInitError` for masked arrays with masked
+  values, for `datetime64`/`timedelta64` values outside the `Date`/`Time`/
+  `Timestamp` range (they used to wrap silently), for object arrays that mix
+  types, and for an invalid `ray_type`.
+
 ### Fixes
 
+- **Segfault at `import rayforce` under `python -X dev`** (also
+  `PYTHONDEVMODE=1`, `PYTHONMALLOC=debug`): building a list from an object
+  whose `ptr` is a property read the wrapper after releasing it.
+- **Crash or hang after `fork` on macOS:** a child forked after the parent had
+  run any parallel operation (`os.fork`, `multiprocessing` with the `fork` start
+  method) died on its first large operation. The worker pool is now stopped
+  before a fork and restarts on demand in both processes.
+- The wheel build script pinned the core at `v3.0.1` and `rayforce-q` at `2.5.0`
+  while the code targets `v3.5.0` / `2.7.1`, and it failed on ARM Linux by
+  passing an x86 `-march`.
+- **`from_arrow` / `load_parquet`:** a sliced Arrow array or table converted the
+  wrong rows, and slices of `float32`, `int8`, `uint16` and `uint32` columns
+  had their bytes reinterpreted; `large_string` and `large_binary` columns were
+  misread (`["a", "bc"]` came back as `[Null, "a"]`); nulls in columns of
+  unsupported Arrow types became the string `"None"`.
+- **numpy:** big-endian arrays were copied without byte-swapping; `ray_type=`
+  with `Date`/`Time`/`Timestamp` reinterpreted the raw bytes of any dtype,
+  object pointers included; bool arrays with bytes other than 0/1 grouped as
+  distinct values; `ray_type=Symbol`/`String` failed; `to_numpy` failed on
+  symbol, string and GUID vectors that hold nulls.
+- **numpy:** converting `datetime64`/`timedelta64` no longer makes one call per
+  element: 100M timestamps round-trip in under a second, down from ~37 s.
+- `Table.at_row` failed on a `float32` column and on rows with a null
+  timestamp next to another null.
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.

@@ -3,12 +3,19 @@ Python bindings for RayforceDB
 """
 
 import ctypes
+import os
 from pathlib import Path
 import sys
 
+from rayforce import _rayforce_c
 from rayforce.ffi import FFI
 
 FFI.init_runtime()
+
+if hasattr(os, "register_at_fork"):
+    # A forked child has none of the pool's worker threads (multiprocessing's
+    # "fork" start method, os.fork); without this it crashes on large data.
+    os.register_at_fork(before=_rayforce_c.pool_stop)
 
 version = "2.4.0"
 

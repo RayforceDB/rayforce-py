@@ -600,14 +600,19 @@ class TableValueAccessorMixin:
         # and overwrite nulled cells with `Null`. Skip non-vector columns
         # (e.g. heterogeneous `List` columns) — `vec_is_null` only accepts
         # typed vectors.
-        col_names = [_col_name(c) for c in self.columns()]
-        col_vectors = self.values()
-        for col_name, col_vec in zip(col_names, col_vectors, strict=True):
+        nulls = set()
+        for i, col_vec in enumerate(self.values()):
             col_ptr = col_vec.ptr if hasattr(col_vec, "ptr") else col_vec
-            if FFI.get_obj_type(col_ptr) <= 0:
-                continue
-            if FFI.vec_is_null(col_ptr, row_n):
-                result[col_name] = Null
+            if FFI.get_obj_type(col_ptr) > 0 and FFI.vec_is_null(col_ptr, row_n):
+                nulls.add(i)
+        if nulls:
+            # Rebuild once from the ray cells: Dict.__setitem__ round-trips every
+            # value through Python, and a null temporal's sentinel does not survive.
+            cells = result.values()
+            result = Dict.from_items(
+                result.keys(),
+                List([Null if i in nulls else cells[i] for i in range(len(cells))]),
+            )
         return result
 
     @DestructiveOperationHandler()

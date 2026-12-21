@@ -35,6 +35,7 @@ const char *ray_error_msg(void);
 #endif
 
 #include <Python.h>
+#include <limits.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -56,7 +57,11 @@ int check_main_thread(void);
 
 /* Absolute value of a type code — atoms are negative, vecs are positive,
  * |t| is the canonical type id. */
-static inline int ray_abs_type(int t) { return t < 0 ? -t : t; }
+static inline int ray_abs_type(int t) {
+  if (t == INT_MIN) /* -INT_MIN overflows; no such type either way */
+    return INT_MAX;
+  return t < 0 ? -t : t;
+}
 
 /* Byte width of a fixed-size scalar/vec element. Handles both atom (negative)
  * and vec (positive) type codes. Returns 0 for variable-width or unknown
