@@ -231,3 +231,10 @@ def test_import_under_dev_mode():
         check=False,
     )
     assert proc.returncode == 0, proc.stderr[-500:]
+
+
+@pytest.mark.parametrize("ray_type", [t.B8, t.I64, t.GUID, t.String])
+def test_absurd_vector_length_raises(ray_type):
+    # The core allocator trapped on x86_64 for sizes past the address space.
+    with pytest.raises(MemoryError):
+        t.Vector(length=2**62, ray_type=ray_type)

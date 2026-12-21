@@ -472,6 +472,10 @@ PyObject *raypy_init_vector(PyObject *self, PyObject *args) {
     Py_ssize_t length = PyLong_AsSsize_t(second_arg);
     if (length < 0 && PyErr_Occurred())
       return NULL;
+    /* Beyond any address space; the core allocator traps on such sizes on
+     * x86_64 instead of returning an error. */
+    if (length > ((Py_ssize_t)1 << 43))
+      return PyErr_NoMemory();
 
     if (vector_type_code == RAY_LIST) {
       ray_obj = ray_list_new((int64_t)length);

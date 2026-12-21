@@ -40,6 +40,8 @@ All notable changes to Rayforce-Py are documented in this file.
 - **Segfault at `import rayforce` under `python -X dev`** (also
   `PYTHONDEVMODE=1`, `PYTHONMALLOC=debug`): building a list from an object
   whose `ptr` is a property read the wrapper after releasing it.
+- **Crash on x86_64 Linux for `Vector(length=...)` past the address space**
+  (e.g. `2**62`): now raises `MemoryError`.
 - **Crash or hang after `fork` on macOS:** a child forked after the parent had
   run any parallel operation (`os.fork`, `multiprocessing` with the `fork` start
   method) died on its first large operation. The worker pool is now stopped
