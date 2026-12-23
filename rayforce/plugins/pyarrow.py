@@ -86,10 +86,38 @@ def _infer_ray_type_from_arrow_type(pa: t.Any, arrow_type: t.Any) -> type[RayObj
     return String
 
 
-def _vector_from_arrow_buffer(arr: t.Any, ray_type: type[RayObject]) -> Vector:
+def _buffer_layout_matches(pa: t.Any, arrow_type: t.Any) -> bool:
+    """Whether the Arrow data buffer has exactly the layout the C fast path
+    copies. Widened types (int8, uint16, uint32, float32) and 64-bit-offset
+    strings do not: copying their bytes verbatim reinterprets the values."""
+    is_ = pa.types
+    return (
+        is_.is_int16(arrow_type)
+        or is_.is_int32(arrow_type)
+        or is_.is_int64(arrow_type)
+        or is_.is_float64(arrow_type)
+        or is_.is_uint8(arrow_type)
+        or is_.is_boolean(arrow_type)
+        or is_.is_string(arrow_type)
+        or is_.is_binary(arrow_type)
+    )
+
+
+def _vector_from_arrow_buffer(pa: t.Any, arr: t.Any, ray_type: type[RayObject]) -> Vector:
     type_code = abs(ray_type.type_code)
     if type_code not in SUPPORTED_TYPES:
         raise errors.ParquetConversionError(f"Type code {type_code} is not supported")
+    if pa.types.is_large_string(arr.type) or pa.types.is_large_binary(arr.type):
+        # 64-bit offsets; the fast path reads 32-bit ones. A column too big
+        # for 32-bit offsets fails the cast and takes the per-value fallback.
+        narrow = pa.string() if pa.types.is_large_string(arr.type) else pa.binary()
+        arr = arr.cast(narrow)
+    if not _buffer_layout_matches(pa, arr.type):
+        raise errors.ParquetConversionError(f"No raw-buffer fast path for {arr.type}")
+    if arr.offset:
+        # A sliced array shares its parent's buffers; the fast path reads them
+        # from the start, so compact the slice first.
+        arr = pa.concat_arrays([arr])
 
     vector_ptr = FFI.init_vector_from_arrow_array(type_code=type_code, arrow_array=arr)
     return Vector(ptr=vector_ptr, ray_type=ray_type)
@@ -125,12 +153,13 @@ def _table_from_arrow(pa: t.Any, table: t.Any, *, strings_as_symbols: bool = Fal
             continue
 
         try:
-            vectors[field.name] = _vector_from_arrow_buffer(arr, ray_type)
+            vectors[field.name] = _vector_from_arrow_buffer(pa, arr, ray_type)
         except Exception:
             values = arr.to_pylist()
             if ray_type == String:
                 vectors[field.name] = Vector(
-                    items=[String(str(v)) for v in values], ray_type=String
+                    items=[None if v is None else String(str(v)) for v in values],
+                    ray_type=String,
                 )
             else:
                 vectors[field.name] = Vector(items=values, ray_type=ray_type)

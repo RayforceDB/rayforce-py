@@ -43,6 +43,8 @@ class F32(AriphmeticScalarMixin, ComparisonScalarMixin, AggScalarMixin):
         return FFI.init_vector_from_raw_buffer(r.TYPE_F32, 1, arr.data)
 
     def to_python(self) -> float:
+        if FFI.get_obj_type(self.ptr) == -r.TYPE_F32:  # true atom, e.g. a table cell
+            return FFI.read_f64(self.ptr)
         raw = FFI.read_vector_raw(self.ptr)
         return struct.unpack("<f", raw[:4])[0]
 

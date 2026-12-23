@@ -3,11 +3,11 @@ set -e -x
 
 EXEC_DIR=$(pwd)
 RAYFORCE_GITHUB="${RAYFORCE_GITHUB:-https://github.com/RayforceDB/rayforce.git}"
-RAYFORCE_REF="${RAYFORCE_REF:-v3.0.1}"
+RAYFORCE_REF="${RAYFORCE_REF:-v3.5.0}"
 RAYFORCE_LOCAL_PATH="${RAYFORCE_LOCAL_PATH:-}"
 # KDB+ wire-format plugin, shared across bindings. Pinned by ref.
 RAYFORCE_Q_GITHUB="${RAYFORCE_Q_GITHUB:-https://github.com/RayforceDB/rayforce-q.git}"
-RAYFORCE_Q_REF="${RAYFORCE_Q_REF:-2.5.0}"
+RAYFORCE_Q_REF="${RAYFORCE_Q_REF:-2.7.1}"
 RAYFORCE_Q_LOCAL_PATH="${RAYFORCE_Q_LOCAL_PATH:-}"
 
 PYTHON_BIN="${PYTHON_BIN:-python}"
@@ -55,7 +55,11 @@ UNAME_S=$(uname -s)
 # SIGILL on a plain AVX2 machine. x86-64-v3 is the AVX2 baseline.
 RAY_MARCH_ARGS=()
 if [[ "$UNAME_S" != "Darwin" ]]; then
-    RAY_MARCH_ARGS=(RAY_MARCH=x86-64-v3)
+    # x86-64-v3 is not a valid -march on ARM; armv8-a is its portable baseline.
+    case "$(uname -m)" in
+        x86_64) RAY_MARCH_ARGS=(RAY_MARCH=x86-64-v3) ;;
+        aarch64 | arm64) RAY_MARCH_ARGS=(RAY_MARCH=armv8-a) ;;
+    esac
 fi
 PYTHON_INCLUDE=$($PYTHON_BIN -c "import sysconfig; print(sysconfig.get_config_var('INCLUDEPY'))")
 PYTHON_PYVER=$($PYTHON_BIN -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
