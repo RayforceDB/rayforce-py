@@ -8,6 +8,9 @@ ray_runtime_t *g_runtime = NULL;
 // later
 static pthread_mutex_t g_dealloc_mutex = PTHREAD_MUTEX_INITIALIZER;
 static unsigned long g_main_thread_id = 0; // main thread ID
+/* Set in a child forked from a thread other than g_main_thread_id: the
+ * runtime's state belongs to a thread the child does not have. */
+static int g_forked_off_thread = 0;
 
 static ray_t **g_dealloc_queue = NULL;
 static size_t g_dealloc_queue_size = 0;
@@ -43,6 +46,15 @@ static void process_deferred_dealloc(void) {
 int check_main_thread(void) {
   if (g_main_thread_id == 0) {
     PyErr_SetString(PyExc_RuntimeError, "runtime: not initialized");
+    return 0;
+  }
+
+  if (g_forked_off_thread) {
+    PyErr_SetString(PyExc_RuntimeError,
+                    "runtime: this process was forked from a thread other "
+                    "than the one that initialised rayforce, so rayforce "
+                    "cannot run in it; fork from that thread, or use the "
+                    "'spawn' or 'forkserver' multiprocessing start method");
     return 0;
   }
 
@@ -106,18 +118,37 @@ PyObject *raypy_wrap_ray_object(ray_t *ray_obj) {
   return (PyObject *)result;
 }
 
-void ray_pool_destroy(void); /* core/pool.h */
+/* Not in rayforce.h: declared by the core's internal core/pool.h, so check it
+ * still exists, with this signature, at every core bump. */
+void ray_pool_destroy(void);
 
 /* fork() copies only the calling thread: the child inherits a worker pool
  * whose threads do not exist and dies on its first parallel dispatch. Stop
  * the workers before forking; parent and child each start a new pool lazily.
- * Registered through os.register_at_fork(before=...), so it must not raise. */
+ * Registered through os.register_at_fork(before=...), so it must not raise.
+ *
+ * Only a fork from the initialisation thread needs it. A child forked from
+ * any other thread cannot use rayforce at all (fork_child below), so its
+ * inherited pool is never reached, and the parent's keeps running. */
 static PyObject *raypy_pool_stop(PyObject *self, PyObject *args) {
   (void)self;
   (void)args;
   if (g_main_thread_id != 0 &&
       (unsigned long)PyThread_get_thread_ident() == g_main_thread_id)
     ray_pool_destroy();
+  Py_RETURN_NONE;
+}
+
+/* os.register_at_fork(after_in_child=...). The runtime is bound to the thread
+ * that initialised it, and a child forked from another thread does not have
+ * that thread: every call would fail with the generic "other thread" error.
+ * Mark the process so the error says why. Must not raise. */
+static PyObject *raypy_fork_child(PyObject *self, PyObject *args) {
+  (void)self;
+  (void)args;
+  if (g_main_thread_id != 0 &&
+      (unsigned long)PyThread_get_thread_ident() != g_main_thread_id)
+    g_forked_off_thread = 1;
   Py_RETURN_NONE;
 }
 
@@ -250,6 +281,8 @@ static PyMethodDef rayforce_methods[] = {
      "Set a vector element's null bit in the v2 null bitmap"},
     {"pool_stop", raypy_pool_stop, METH_NOARGS,
      "Stop the worker pool; it restarts on the next parallel operation"},
+    {"fork_child", raypy_fork_child, METH_NOARGS,
+     "After fork, in the child: note a fork from a non-initialisation thread"},
     {"vec_slice", raypy_vec_slice, METH_VARARGS,
      "Zero-copy slice view of a vector — (vec, offset, length)"},
     {"ipc_connect", raypy_ipc_connect, METH_VARARGS,
