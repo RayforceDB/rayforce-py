@@ -868,9 +868,8 @@ ray_t *raypy_init_timespan_from_py(PyObject *item) {
   if (days > 106752LL || days < -106752LL || seconds > 2 * 86400LL ||
       seconds < -2 * 86400LL || micros > 2000000LL || micros < -2000000LL)
     return timespan_overflow();
-  int64_t total_us =
-      ((int64_t)days * 86400LL + (int64_t)seconds) * 1000000LL +
-      (int64_t)micros;
+  int64_t total_us = ((int64_t)days * 86400LL + (int64_t)seconds) * 1000000LL +
+                     (int64_t)micros;
   /* INT64_MIN / 1000 rounds toward zero, so total_us * 1000 never reaches
    * INT64_MIN, the null sentinel. */
   if (total_us > INT64_MAX / 1000 || total_us < INT64_MIN / 1000)
