@@ -67,6 +67,14 @@ All notable changes to Rayforce-Py are documented in this file.
   element: 100M timestamps round-trip in under a second, down from ~37 s.
 - `Table.at_row` failed on a `float32` column and on rows with a null
   timestamp next to another null.
+- **`from_pandas`:** duplicate column names, names that are not `str`,
+  MultiIndex columns and `object` columns holding non-`str` values (numbers
+  mixed with strings, `bytes`, lists) failed with unrelated errors
+  (`AttributeError: 'DataFrame' object has no attribute 'dtype'`,
+  `TypeError: bad argument type for built-in operation`, `ValueError: The
+  truth value of an array ... is ambiguous`). They now raise
+  `PDDataFrameConversionError` naming the column and the value. An empty frame
+  whose data is all in its index says to call `reset_index()` (#60).
 - The vector guide says that `Vector(ray_type=..., length=n)` allocates and
   zero-fills all `n` elements at once, so a request past free memory pages
   instead of failing (#59).

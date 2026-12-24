@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import typing as t
 
+from rayforce.plugins import errors
 from rayforce.types import B8, F64, I16, I32, I64, U8, Date, Symbol, Table, Timestamp, Vector
 
 if t.TYPE_CHECKING:
@@ -70,6 +71,45 @@ def _infer_ray_type_from_pandas_dtype(dtype: t.Any) -> type[RayObject]:
     return Symbol
 
 
+def _check_columns(pd: t.Any, df: t.Any) -> None:
+    """Refuse column labels a Table cannot hold, naming them, before any column
+    is converted. ``df[name]`` on a duplicate label is a frame, and a label
+    that is not ``str`` is not a column name, so both used to fail deep inside
+    the conversion with an unrelated error."""
+    if isinstance(df.columns, pd.MultiIndex):
+        raise errors.PDDataFrameConversionError(
+            f"Column labels are a {df.columns.nlevels}-level MultiIndex; a Table needs one "
+            "str name per column (join the levels, e.g. "
+            "df.columns = ['_'.join(map(str, c)) for c in df.columns])"
+        )
+    bad = [c for c in df.columns if not isinstance(c, str)]
+    if bad:
+        raise errors.PDDataFrameConversionError(
+            f"Column names must be str; got {bad[0]!r} ({type(bad[0]).__name__})"
+            + (f" and {len(bad) - 1} more" if len(bad) > 1 else "")
+            + " (e.g. df.columns = df.columns.astype(str))"
+        )
+    dups = sorted({c for c in df.columns if (df.columns == c).sum() > 1})
+    if dups:
+        raise errors.PDDataFrameConversionError(
+            f"Duplicate column names: {', '.join(map(repr, dups))}"
+        )
+
+
+def _check_symbol_values(name: str, values: list[t.Any]) -> None:
+    """An object column that becomes a Symbol vector must hold only str (or
+    nulls, already None here). Name the column and the first other value
+    instead of failing with "bad argument type for built-in operation"."""
+    for i, v in enumerate(values):
+        if v is None or isinstance(v, str):
+            continue
+        hint = "; decode it first (e.g. .str.decode('utf-8'))" if isinstance(v, bytes) else ""
+        raise errors.PDDataFrameConversionError(
+            f"Column {name!r}: an object column must hold only str values (or nulls) to become "
+            f"Symbol; row {i} is {type(v).__name__} {v!r:.40}{hint}"
+        )
+
+
 def from_pandas(df: pd.DataFrame) -> Table:
     try:
         import pandas as pd  # type: ignore[import-untyped]
@@ -82,7 +122,14 @@ def from_pandas(df: pd.DataFrame) -> Table:
         raise TypeError(f"Expected pandas.DataFrame, got {type(df)}")
 
     if df.empty:
-        raise ValueError("Cannot convert empty DataFrame")
+        hint = ""
+        if len(df.columns) == 0 and not isinstance(df.index, pd.RangeIndex):
+            hint = (
+                " (it has no columns; the index is not converted, so call df.reset_index() first)"
+            )
+        raise ValueError(f"Cannot convert empty DataFrame{hint}")
+
+    _check_columns(pd, df)
 
     vectors: dict[str, Vector] = {}
     for col_name in df.columns:
@@ -102,16 +149,18 @@ def from_pandas(df: pd.DataFrame) -> Table:
 
         # Convert pandas Timestamp objects to datetime.datetime before passing to C API
         def convert_value(val):
-            if pd.isna(val):
+            # pd.isna on a list or array answers per element; only a scalar
+            # can be a null here
+            if pd.api.types.is_scalar(val) and pd.isna(val):
                 return None
             # Convert pandas Timestamp to datetime.datetime
             if hasattr(val, "to_pydatetime"):
                 return val.to_pydatetime()
             return val
 
-        vectors[col_name] = Vector(
-            items=[convert_value(val) for val in col_series.tolist()],
-            ray_type=ray_type,
-        )
+        items = [convert_value(val) for val in col_series.tolist()]
+        if ray_type is Symbol:
+            _check_symbol_values(col_name, items)
+        vectors[col_name] = Vector(items=items, ray_type=ray_type)
 
     return Table(vectors)
