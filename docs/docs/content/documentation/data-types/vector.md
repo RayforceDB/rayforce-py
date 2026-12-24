@@ -32,6 +32,13 @@ Vector([F64(1.0), F64(2.0), F64(3.0)])
 Vector([I64(0), I64(0), I64(0)])
 ```
 
+`Vector(ray_type=..., length=n)` allocates and zero-fills all `n` elements at
+once: `n` times the element size (for example 8 bytes for `I64`, 16 for
+`String` and `GUID`). `length=2**31` with `String` is
+32 GiB, so on a machine with less free memory the call does not fail: it runs
+as long as the system takes to page that much, which looks like a hang.
+Lengths past `2**43` raise `MemoryError`.
+
 ### Accessing and Setting Values
 ```python
 >>> v = Vector([10, 20, 30])
