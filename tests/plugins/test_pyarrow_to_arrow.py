@@ -25,6 +25,7 @@ from rayforce.types import (
     Timestamp,
     Vector,
 )
+from rayforce.types.null import Null
 
 pytestmark = pytest.mark.plugin
 
@@ -94,18 +95,19 @@ def test_to_arrow_integers_keep_width_and_nulls(pyarrow):
 
 
 @pytest.mark.usefixtures("pyarrow")
-def test_to_arrow_non_null_sentinel_values_stay_values():
-    # Rayforce nulls live in the vector's null tracking, not in the payload:
-    # a stored INT_MIN / NaN that is not flagged null must stay a value.
+def test_to_arrow_sentinel_values_are_nulls():
+    # The engine reads the minimum of a signed integer type and NaN as null
+    # (and from_numpy marks them so), so Arrow gets a null, the same answer
+    # the vector gives for that element.
     i32 = Vector.from_numpy(np.array([-(2**31), 1], dtype=np.int32))
     f64 = Vector.from_numpy(np.array([np.nan, 1.0]))
+    assert i32[0] is Null
+    assert f64[0] is Null
 
     result = to_arrow(Table({"i32": i32, "f64": f64}))
 
-    assert result.column("i32").null_count == 0
-    assert result.column("i32").to_pylist() == [-(2**31), 1]
-    assert result.column("f64").null_count == 0
-    assert np.isnan(result.column("f64").to_pylist()[0])
+    assert result.column("i32").to_pylist() == [None, 1]
+    assert result.column("f64").to_pylist() == [None, 1.0]
 
 
 def test_to_arrow_bool_and_floats(pyarrow):

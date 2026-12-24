@@ -17,7 +17,8 @@ All notable changes to Rayforce-Py are documented in this file.
 - **`rayforce.plugins.pyarrow.to_arrow(table)`** converts a Rayforce `Table` to
   a `pyarrow.Table`, the counterpart of `from_arrow` (#8). PyArrow stays
   optional (`pip install rayforce-py[parquet]`). Column order, integer widths
-  and nulls are kept; `timestamp_unit` picks the Arrow timestamp unit, and
+  and nulls are kept (the minimum of a signed integer type and `NaN` are nulls,
+  as the engine reads them); `timestamp_unit` picks the Arrow timestamp unit, and
   conversions that would truncate or overflow raise `RayforceConversionError`.
   Rayforce stores a zero-length string as its null, so empty strings arrive in
   Arrow as nulls (also after a `from_arrow` round trip); strings with at least

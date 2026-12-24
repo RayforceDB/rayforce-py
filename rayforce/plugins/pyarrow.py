@@ -225,10 +225,10 @@ def _raw_values(vec: t.Any, dtype: str) -> t.Any:
 
 
 def _null_mask(vec: t.Any) -> t.Any:
-    """Rayforce tracks nulls separately from the values (a non-null ``I32``
-    may legitimately hold ``-2**31``, a non-null ``F64`` may be ``NaN``), so
-    the validity of every element is read from the vector itself. Returns
-    ``None`` when there are no nulls."""
+    """The validity of every element, as the vector reports it: the engine
+    reads the minimum of a signed integer type and ``NaN`` as null, so those
+    become Arrow nulls like any other null. Returns ``None`` when there are no
+    nulls."""
     n = len(vec)
     mask = np.fromiter((FFI.vec_is_null(vec.ptr, i) for i in range(n)), dtype=bool, count=n)
     return mask if mask.any() else None
