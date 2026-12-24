@@ -54,6 +54,10 @@ All notable changes to Rayforce-Py are documented in this file.
   had their bytes reinterpreted; `large_string` and `large_binary` columns were
   misread (`["a", "bc"]` came back as `[Null, "a"]`); nulls in columns of
   unsupported Arrow types became the string `"None"`.
+- **`from_arrow` / `load_parquet`:** a `binary` or `large_binary` column the
+  raw-buffer path cannot take (e.g. `large_binary` past 2 GiB) stored each value
+  as its Python repr, `"b'a'"`. Values are now decoded as UTF-8, and a value
+  that is not UTF-8 raises `ParquetConversionError` naming the column (#55).
 - **numpy:** big-endian arrays were copied without byte-swapping; `ray_type=`
   with `Date`/`Time`/`Timestamp` reinterpreted the raw bytes of any dtype,
   object pointers included; bool arrays with bytes other than 0/1 grouped as
@@ -71,9 +75,22 @@ All notable changes to Rayforce-Py are documented in this file.
   truth value of an array ... is ambiguous`). They now raise
   `PDDataFrameConversionError` naming the column and the value. An empty frame
   whose data is all in its index says to call `reset_index()` (#60).
+- The vector guide says that `Vector(ray_type=..., length=n)` allocates and
+  zero-fills all `n` elements at once, so a request past free memory pages
+  instead of failing (#59).
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
+- **The [parted table guide](https://py.rayforcedb.com/content/documentation/data-types/table/splayed-and-parted.html)
+  now says how partition directories must be named** (#17). `Table.from_parted`
+  only reads directories named as dotted dates (`2001.01.01`, the Rayforce date
+  format) or as plain integers; a hyphenated `2001-01-01` is not a partition.
+  When no directory under the root qualifies, `from_parted` raises
+  `no partition directories`. When some qualify and others do not, the others
+  are skipped without an error and their rows are missing from the result. The
+  guide has a runnable example, names the added `date` or `part` column, and
+  corrects the `symlink` and `symfile` parameter descriptions. Documentation
+  only: behaviour is unchanged.
 
 ## **`2.4.0`**
 
