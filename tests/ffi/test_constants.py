@@ -22,6 +22,7 @@ def test_v2_type_codes() -> None:
     assert r.TYPE_DATE == 8
     assert r.TYPE_TIME == 9
     assert r.TYPE_TIMESTAMP == 10
+    assert r.TYPE_TIMESPAN == 16
     assert r.TYPE_GUID == 11
     assert r.TYPE_SYMBOL == 12
     assert r.TYPE_STR == 13

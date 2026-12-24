@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fractions import Fraction
 import struct
 import typing as t
 import uuid
@@ -34,6 +35,7 @@ _RAW_FORMATS: dict[int, tuple[str, int]] = {
     r.TYPE_DATE: ("i", 4),
     r.TYPE_TIME: ("i", 4),
     r.TYPE_TIMESTAMP: ("q", 8),
+    r.TYPE_TIMESPAN: ("q", 8),
 }
 _NUMPY_TO_RAY: dict[str, int] = {
     "uint8": r.TYPE_U8,
@@ -80,12 +82,106 @@ _NUMPY_DTYPES: dict[int, t.Any] = {
     r.TYPE_DATE: np.int32,
     r.TYPE_TIME: np.int32,
     r.TYPE_TIMESTAMP: np.int64,
+    r.TYPE_TIMESPAN: np.int64,
 }
 
 
 def _check_range(values: t.Any, valid: t.Any, lo: int, hi: int, what: str) -> None:
     if ((values[valid] < lo) | (values[valid] > hi)).any():
         raise errors.RayforceInitError(f"numpy array holds values outside the {what} range")
+
+
+# Nanoseconds per timedelta64 unit, for exact conversion to Timespan. "Y" and
+# "M" are missing on purpose: they have no fixed length in nanoseconds.
+# Generic (unitless) timedelta64 is taken as nanoseconds, as numpy's own cast
+# to timedelta64[ns] does.
+_TIMEDELTA_NS_PER_UNIT: dict[str, Fraction] = {
+    "W": Fraction(7 * 86_400 * 10**9),
+    "D": Fraction(86_400 * 10**9),
+    "h": Fraction(3_600 * 10**9),
+    "m": Fraction(60 * 10**9),
+    "s": Fraction(10**9),
+    "ms": Fraction(10**6),
+    "us": Fraction(10**3),
+    "ns": Fraction(1),
+    "ps": Fraction(1, 10**3),
+    "fs": Fraction(1, 10**6),
+    "as": Fraction(1, 10**9),
+    "generic": Fraction(1),
+}
+_I64_MAX = int(np.iinfo(np.int64).max)
+
+
+def _timedelta64_to_timespan_ns(arr: t.Any) -> tuple[t.Any, t.Any]:
+    """Convert a 1-D timedelta64 array to int64 nanoseconds for a Timespan.
+
+    Returns ``(ns, nat_mask)``. NaT stays int64 min, the Timespan null sentinel.
+    Values below a nanosecond round toward negative infinity (floor), as numpy's
+    ``astype("timedelta64[ns]")`` does. A value outside the Timespan range
+    (+/-(2**63 - 1) ns, about +/-106751 days) raises ``OverflowError``: the range
+    is checked before scaling because numpy < 2.5 silently wraps the cast, and
+    can even wrap a valid duration onto the NaT/null sentinel.
+    """
+    unit, count = np.datetime_data(arr.dtype)
+    per_unit = _TIMEDELTA_NS_PER_UNIT.get(unit)
+    if per_unit is None:
+        raise errors.RayforceInitError(
+            f"Cannot convert timedelta64[{unit}] to Timespan: the unit has no fixed "
+            "length in nanoseconds"
+        )
+    factor = per_unit * count
+    num, den = factor.numerator, factor.denominator
+
+    # view(np.int64) reinterprets the bytes as native int64, so an array in the
+    # opposite byte order (e.g. ">m8[ns]" on little-endian) must be swapped to
+    # native first. Unit and multiplier are kept; contiguity alone does not do this.
+    if not arr.dtype.isnative:
+        arr = arr.astype(arr.dtype.newbyteorder("="))
+    raw = arr.view(np.int64)
+    nat_mask = raw == _I64_NULL
+    values = np.where(nat_mask, np.int64(0), raw)
+
+    # The result floor(v * num / den) must lie in [-(2**63 - 1), 2**63 - 1]
+    # (int64 min is the null sentinel). Solved for v with exact Python ints,
+    # hi is the largest and lo the smallest raw value that stays in range.
+    hi = -((-(_I64_MAX + 1) * den) // num) - 1
+    lo = -((_I64_MAX * den) // num)
+    bad = np.zeros(len(values), dtype=bool)
+    if hi < _I64_MAX:
+        bad |= values > hi
+    if lo > -_I64_MAX:
+        bad |= values < lo
+    if bad.any():
+        idx = int(np.flatnonzero(bad)[0])
+        raise OverflowError(
+            f"timedelta64 value {arr[idx]!r} at index {idx} is out of range for a "
+            "Timespan (int64 nanoseconds, about +/-106751 days)"
+        )
+
+    if num > _I64_MAX:
+        # Only zero passes the range check when one unit exceeds int64 ns.
+        ns = np.zeros(len(values), dtype=np.int64)
+    elif den == 1:
+        ns = values * np.int64(num)  # in range, checked above
+    else:
+        # floor(v * num / den) without forming v * num: split v = q * den + rem
+        # with 0 <= rem < den (floor divmod). rem * num < den * num stays well
+        # inside int64 for every unit numpy supports. q * num may wrap for a
+        # result at the very bottom of the range, but the wrapped sum is still
+        # exact modulo 2**64 and the final value is in range.
+        q, rem = np.divmod(values, np.int64(den))
+        with np.errstate(over="ignore"):
+            ns = q * np.int64(num) + (rem * np.int64(num)) // np.int64(den)
+    ns = np.ascontiguousarray(ns, dtype=np.int64)
+    ns[nat_mask] = _I64_NULL
+    return ns, nat_mask
+
+
+def _apply_null_mask(vec: Vector, mask: t.Any) -> None:
+    if not mask.any():
+        return
+    for idx in np.flatnonzero(mask).tolist():
+        FFI.vec_set_null(vec.ptr, int(idx), is_null=True)
 
 
 class Vector(
@@ -147,7 +243,11 @@ class Vector(
 
         vec_type = FFI.get_obj_type(self.ptr)
 
-        if 0 < vec_type <= r.TYPE_STR and FFI.vec_is_null(self.ptr, idx):
+        # TYPE_TIMESPAN (16) sits above TYPE_STR, so name it explicitly; without
+        # this a null element would box as a sentinel duration of ~-106751 days.
+        if (0 < vec_type <= r.TYPE_STR or vec_type == r.TYPE_TIMESPAN) and FFI.vec_is_null(
+            self.ptr, idx
+        ):
             from rayforce.types.null import Null
 
             return Null
@@ -269,6 +369,13 @@ class Vector(
                 result[null_mask] = np.timedelta64("NaT", "ms")
                 return result
             return raw.astype("timedelta64[ms]")
+        if type_code == r.TYPE_TIMESPAN:
+            result = raw.view("timedelta64[ns]")
+            null_mask = self._null_mask()
+            if null_mask.any():
+                result = result.copy()
+                result[null_mask] = np.timedelta64("NaT", "ns")
+            return result
         return raw
 
     @classmethod
@@ -368,7 +475,22 @@ class Vector(
                 ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIMESTAMP, len(ns_arr), ns_arr.data)
             )
 
-        # timedelta64 -> Time (milliseconds since midnight)
+        # timedelta64 with ray_type=Timespan -> Timespan (int64 nanoseconds).
+        # This is the inverse of Vector.to_numpy() on a Timespan vector.
+        if arr.dtype.kind == "m" and ray_type is not None:
+            type_code = abs(ray_type if isinstance(ray_type, int) else ray_type.type_code)
+            if type_code == r.TYPE_TIMESPAN:
+                # Range-checked before scaling; NaT maps to the null sentinel.
+                ns_arr, nat_mask = _timedelta64_to_timespan_ns(arr)
+                vec = cls(
+                    ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIMESPAN, len(ns_arr), ns_arr.data)
+                )
+                _apply_null_mask(vec, nat_mask)
+                return vec
+
+        # timedelta64 -> Time (milliseconds since midnight). This stays the
+        # default for backward compatibility; pass ray_type=Timespan for
+        # durations, which keeps nanoseconds and the full int64 range.
         if arr.dtype.kind == "m":
             arr_ms = arr.astype("timedelta64[ms]")
             raw_i64 = arr_ms.view(np.int64)

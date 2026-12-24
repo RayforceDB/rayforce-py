@@ -1,6 +1,6 @@
 from .numeric import F32, F64, I16, I32, I64, U8
 from .other import B8, GUID, QuotedSymbol, String, Symbol
-from .temporal import Date, Time, Timestamp
+from .temporal import Date, Time, Timespan, Timestamp
 
 __all__ = [
     "B8",
@@ -16,5 +16,6 @@ __all__ = [
     "String",
     "Symbol",
     "Time",
+    "Timespan",
     "Timestamp",
 ]
