@@ -2,6 +2,7 @@ import datetime as dt
 
 import pytest
 
+from rayforce.plugins import errors
 from rayforce.plugins.pyarrow import from_arrow
 from rayforce.types import B8, F64, I16, I32, I64, U8, Date, String, Symbol, Time, Timestamp
 from rayforce.types.null import Null
@@ -462,3 +463,32 @@ def test_from_arrow_string_like_layouts(arrow_type):
     arr = pa.array(values, typ)
     assert _column(from_arrow(pa.table({"s": arr})), "s") == ["zz", "a", None, "bc"]
     assert _column(from_arrow(pa.table({"s": arr[1:]})), "s") == ["a", None, "bc"]
+
+
+@pytest.mark.parametrize("arrow_type", ["binary", "large_binary"])
+def test_from_arrow_binary_fallback_decodes_bytes(arrow_type, monkeypatch):
+    # A column the fast path refuses (e.g. large_binary past 2 GiB, whose cast
+    # to 32-bit offsets fails) goes value by value; bytes used to be stored as
+    # their repr, "b'a'".
+    pa = pytest.importorskip("pyarrow")
+    import rayforce.plugins.pyarrow as plugin
+
+    def refuse(*_args, **_kwargs):
+        raise errors.ParquetConversionError("no fast path")
+
+    monkeypatch.setattr(plugin, "_vector_from_arrow_buffer", refuse)
+    arr = pa.array([b"a", None, "ü".encode()], getattr(pa, arrow_type)())
+    assert _column(from_arrow(pa.table({"s": arr})), "s") == ["a", None, "ü"]
+
+
+def test_from_arrow_binary_fallback_refuses_non_utf8(monkeypatch):
+    pa = pytest.importorskip("pyarrow")
+    import rayforce.plugins.pyarrow as plugin
+
+    def refuse(*_args, **_kwargs):
+        raise errors.ParquetConversionError("no fast path")
+
+    monkeypatch.setattr(plugin, "_vector_from_arrow_buffer", refuse)
+    arr = pa.array([b"ok", b"\xff\xfe"], pa.large_binary())
+    with pytest.raises(errors.ParquetConversionError, match=r"'s'.*not UTF-8"):
+        from_arrow(pa.table({"s": arr}))
