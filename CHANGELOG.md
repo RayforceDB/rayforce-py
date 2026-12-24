@@ -59,6 +59,11 @@ All notable changes to Rayforce-Py are documented in this file.
   run any parallel operation (`os.fork`, `multiprocessing` with the `fork` start
   method) died on its first large operation. The worker pool is now stopped
   before a fork and restarts on demand in both processes.
+- A process forked from a thread other than the one that imported `rayforce`
+  cannot run it: the runtime is bound to that thread. Every call there now
+  raises a `RuntimeError` that says so and points at the `spawn` and
+  `forkserver` start methods, instead of the generic "other thread" error
+  (#58).
 - The wheel build script pinned the core at `v3.0.1` and `rayforce-q` at `2.5.0`
   while the code targets `v3.5.0` / `2.7.1`, and it failed on ARM Linux by
   passing an x86 `-march`.

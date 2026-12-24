@@ -8,7 +8,9 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 import uuid
+import warnings
 
 import numpy as np
 import pytest
@@ -217,6 +219,40 @@ def test_fork_after_parallel_work():
     _, status = os.waitpid(pid, 0)
     assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
     # the parent keeps working after the fork
+    assert abs(t.Vector.from_numpy(arr).sum().value - arr.sum()) < 1e-3
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs fork")
+def test_fork_from_another_thread_says_why():
+    # The runtime is bound to the thread that initialised it; a child forked
+    # from another thread has no such thread, so rayforce refuses there. The
+    # error used to be the generic "other thread" one, which names nothing the
+    # child did. The parent is unaffected.
+    arr = np.random.rand(1_000_000)
+    t.Vector.from_numpy(arr).sum()
+    status = {}
+
+    def fork_here():
+        pid = os.fork()
+        if pid == 0:
+            code = 1
+            try:
+                signal.alarm(60)
+                t.Vector.from_numpy(arr).sum()
+                code = 2  # it ran: unexpected
+            except RuntimeError as e:
+                code = 0 if "forked from a thread" in str(e) else 3
+            finally:
+                os._exit(code)
+        status["s"] = os.waitpid(pid, 0)[1]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # fork with threads
+        th = threading.Thread(target=fork_here)
+        th.start()
+        th.join()
+    s = status["s"]
+    assert os.WIFEXITED(s) and os.WEXITSTATUS(s) == 0, s
     assert abs(t.Vector.from_numpy(arr).sum().value - arr.sum()) < 1e-3
 
 
