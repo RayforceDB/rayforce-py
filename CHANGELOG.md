@@ -67,6 +67,9 @@ All notable changes to Rayforce-Py are documented in this file.
   element: 100M timestamps round-trip in under a second, down from ~37 s.
 - `Table.at_row` failed on a `float32` column and on rows with a null
   timestamp next to another null.
+- The vector guide says that `Vector(ray_type=..., length=n)` allocates and
+  zero-fills all `n` elements at once, so a request past free memory pages
+  instead of failing (#59).
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
