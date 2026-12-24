@@ -123,6 +123,22 @@ def _vector_from_arrow_buffer(pa: t.Any, arr: t.Any, ray_type: type[RayObject]) 
     return Vector(ptr=vector_ptr, ray_type=ray_type)
 
 
+def _text(column: str, value: t.Any) -> str:
+    """A string-like value on the per-value path. ``binary`` and
+    ``large_binary`` give ``bytes``: decode them, so the column holds the text
+    the fast path would, never ``str(b"...")``. Bytes that are not UTF-8 have
+    no ``String`` here, so the import fails instead of storing something else."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        try:
+            return bytes(value).decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise errors.ParquetConversionError(
+                f"Column {column!r}: a binary value is not UTF-8 ({e.reason} at byte {e.start}), "
+                "so it cannot become a String"
+            ) from None
+    return str(value)
+
+
 def _table_from_arrow(pa: t.Any, table: t.Any, *, strings_as_symbols: bool = False) -> Table:
     """Convert a ``pyarrow.Table`` to a Rayforce ``Table``. Handles zero-row
     tables (used by ``load_parquet`` for schema-only files). When
@@ -158,7 +174,7 @@ def _table_from_arrow(pa: t.Any, table: t.Any, *, strings_as_symbols: bool = Fal
             values = arr.to_pylist()
             if ray_type == String:
                 vectors[field.name] = Vector(
-                    items=[None if v is None else String(str(v)) for v in values],
+                    items=[None if v is None else String(_text(field.name, v)) for v in values],
                     ray_type=String,
                 )
             else:

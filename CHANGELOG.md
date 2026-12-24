@@ -54,6 +54,10 @@ All notable changes to Rayforce-Py are documented in this file.
   had their bytes reinterpreted; `large_string` and `large_binary` columns were
   misread (`["a", "bc"]` came back as `[Null, "a"]`); nulls in columns of
   unsupported Arrow types became the string `"None"`.
+- **`from_arrow` / `load_parquet`:** a `binary` or `large_binary` column the
+  raw-buffer path cannot take (e.g. `large_binary` past 2 GiB) stored each value
+  as its Python repr, `"b'a'"`. Values are now decoded as UTF-8, and a value
+  that is not UTF-8 raises `ParquetConversionError` naming the column (#55).
 - **numpy:** big-endian arrays were copied without byte-swapping; `ray_type=`
   with `Date`/`Time`/`Timestamp` reinterpreted the raw bytes of any dtype,
   object pointers included; bool arrays with bytes other than 0/1 grouped as
