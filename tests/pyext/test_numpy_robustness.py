@@ -274,3 +274,65 @@ def test_absurd_vector_length_raises(ray_type):
     # The core allocator trapped on x86_64 for sizes past the address space.
     with pytest.raises(MemoryError):
         t.Vector(length=2**62, ray_type=ray_type)
+
+
+@pytest.mark.parametrize(
+    "arr",
+    [
+        np.array(["3000-01-01"], dtype="M8[us]"),
+        np.array([2**40], dtype="M8[s]"),
+        np.array([2**45], dtype="m8[h]"),
+    ],
+)
+def test_temporal_unit_overflow_is_init_error(arr):
+    with pytest.raises(errors.RayforceInitError):
+        t.Vector.from_numpy(arr)
+
+
+def test_temporal_ray_type_is_checked_and_honoured():
+    days = np.array(["2020-01-01", "NaT"], dtype="M8[D]")
+    for bad in ("zzz", t.I64):
+        with pytest.raises(errors.RayforceInitError):
+            t.Vector.from_numpy(days, ray_type=bad)
+    with pytest.raises(errors.RayforceInitError):
+        t.Vector.from_numpy(np.array([1], dtype="m8[s]"), ray_type=t.I64)
+
+    as_ts = t.Vector.from_numpy(days, ray_type=t.Timestamp).to_numpy()
+    assert as_ts.dtype == "M8[ns]"
+    assert as_ts[0] == np.datetime64("2020-01-01")
+    assert np.isnat(as_ts[1])
+    stamps = np.array(["2020-01-01T05:00"], dtype="M8[ns]")
+    assert t.Vector.from_numpy(stamps, ray_type=t.Date).to_numpy()[0] == np.datetime64("2020-01-01")
+
+
+@pytest.mark.parametrize(
+    "arr, ray_type",
+    [
+        (np.array([2**40, 2]), t.Date),
+        (np.array([2**31, 2]), t.Time),
+        (np.array([300, 2]), t.U8),
+        (np.array([1.0, np.nan]), t.I64),
+        (np.array([2.0**63]), t.I64),
+        (np.array([2**63], dtype="u8"), t.I64),
+    ],
+)
+def test_explicit_ray_type_does_not_wrap(arr, ray_type):
+    with pytest.raises(errors.RayforceInitError):
+        t.Vector.from_numpy(arr, ray_type=ray_type)
+
+
+def test_explicit_ray_type_in_range_still_casts():
+    assert t.Vector.from_numpy(np.array([1, -5]), ray_type=t.I16).to_list() == [1, -5]
+    assert t.Vector.from_numpy(np.array([1.0, -5.0]), ray_type=t.I64).to_list() == [1, -5]
+
+
+@pytest.mark.parametrize("ray_type", [t.Symbol, None])
+def test_non_utf8_bytes_is_init_error(ray_type):
+    with pytest.raises(errors.RayforceInitError):
+        t.Vector.from_numpy(np.array([b"a", b"\xff"]), ray_type=ray_type)
+
+
+@pytest.mark.parametrize("ray_type", [t.I64, t.B8, t.List])
+def test_vector_length_past_physical_memory_raises(ray_type):
+    with pytest.raises(MemoryError):
+        t.Vector(length=2**42, ray_type=ray_type)
