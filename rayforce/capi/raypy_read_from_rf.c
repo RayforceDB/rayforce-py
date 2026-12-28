@@ -62,7 +62,9 @@ PyObject *raypy_read_f64(PyObject *self, PyObject *args) {
   if (ray_obj == NULL)
     return NULL;
 
-  if (!check_type(ray_obj, -RAY_F64, "read: object is not an f64"))
+  /* F32 atoms keep their value widened in the f64 slot (see ray_f32). */
+  if (!(ray_obj->obj != NULL && ray_obj->obj->type == -RAY_F32) &&
+      !check_type(ray_obj, -RAY_F64, "read: object is not an f64"))
     return NULL;
 
   return PyFloat_FromDouble(ray_obj->obj->f64);
@@ -163,6 +165,19 @@ PyObject *raypy_read_timestamp(PyObject *self, PyObject *args) {
     return NULL;
 
   if (!check_type(ray_obj, -RAY_TIMESTAMP, "read: object is not a timestamp"))
+    return NULL;
+
+  return PyLong_FromLongLong(ray_obj->obj->i64);
+}
+PyObject *raypy_read_timespan(PyObject *self, PyObject *args) {
+  (void)self;
+  CHECK_MAIN_THREAD();
+
+  RayObject *ray_obj = parse_ray_object(args);
+  if (ray_obj == NULL)
+    return NULL;
+
+  if (!check_type(ray_obj, -RAY_TIMESPAN, "read: object is not a timespan"))
     return NULL;
 
   return PyLong_FromLongLong(ray_obj->obj->i64);

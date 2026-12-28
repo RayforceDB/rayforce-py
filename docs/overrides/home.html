@@ -1,0 +1,18 @@
+{#- Landing page shell in rayforcedb.com's style: index.md supplies the
+    sections and the footer, as HTML that uses landing.css's classes. -#}
+{% extends "main.html" %}
+
+{% block extrahead %}
+  <link rel="stylesheet" href="{{ 'assets/landing.css' | url }}">
+  <script>document.documentElement.classList.add('landing-page', 'has-reveal');</script>
+{% endblock %}
+
+{% block tabs %}{% endblock %}
+
+{% block container %}
+<main class="landing-root">
+  {{ page.content }}
+</main>
+{% endblock %}
+
+{% block footer %}{% endblock %}

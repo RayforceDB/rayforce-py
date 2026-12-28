@@ -1,2 +1,9 @@
 # Every change needs a review from a code owner.
 * @protocolstardust
+
+# The release path: what CI runs, what publishes to PyPI, and what builds the
+# wheels. Listed apart from `*` so these can get their own owners without
+# touching the rule above.
+/.github/   @protocolstardust
+/scripts/   @protocolstardust
+/Makefile   @protocolstardust

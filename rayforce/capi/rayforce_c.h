@@ -35,6 +35,7 @@ const char *ray_error_msg(void);
 #endif
 
 #include <Python.h>
+#include <limits.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -56,7 +57,11 @@ int check_main_thread(void);
 
 /* Absolute value of a type code — atoms are negative, vecs are positive,
  * |t| is the canonical type id. */
-static inline int ray_abs_type(int t) { return t < 0 ? -t : t; }
+static inline int ray_abs_type(int t) {
+  if (t == INT_MIN) /* -INT_MIN overflows; no such type either way */
+    return INT_MAX;
+  return t < 0 ? -t : t;
+}
 
 /* Byte width of a fixed-size scalar/vec element. Handles both atom (negative)
  * and vec (positive) type codes. Returns 0 for variable-width or unknown
@@ -77,6 +82,7 @@ static inline size_t ray_scalar_elem_size(int8_t type) {
   case RAY_I64:
   case RAY_F64:
   case RAY_TIMESTAMP:
+  case RAY_TIMESPAN:
     return 8;
   case RAY_GUID:
     return 16;
@@ -116,6 +122,7 @@ static inline const void *atom_scalar_ptr(ray_t *atom, int8_t vec_type,
     return &scratch->i32;
   case RAY_I64:
   case RAY_TIMESTAMP:
+  case RAY_TIMESPAN:
   case RAY_SYM:
     scratch->i64 = atom->i64;
     return &scratch->i64;
@@ -151,6 +158,7 @@ ray_t *raypy_init_guid_from_py(PyObject *item);
 ray_t *raypy_init_date_from_py(PyObject *item);
 ray_t *raypy_init_time_from_py(PyObject *item);
 ray_t *raypy_init_timestamp_from_py(PyObject *item);
+ray_t *raypy_init_timespan_from_py(PyObject *item);
 ray_t *raypy_init_dict_from_py(PyObject *item);
 
 PyObject *raypy_wrap_ray_object(ray_t *ray_obj);
@@ -166,6 +174,7 @@ PyObject *raypy_init_u8(PyObject *self, PyObject *args);
 PyObject *raypy_init_date(PyObject *self, PyObject *args);
 PyObject *raypy_init_time(PyObject *self, PyObject *args);
 PyObject *raypy_init_timestamp(PyObject *self, PyObject *args);
+PyObject *raypy_init_timespan(PyObject *self, PyObject *args);
 PyObject *raypy_init_guid(PyObject *self, PyObject *args);
 PyObject *raypy_init_list(PyObject *self, PyObject *args);
 PyObject *raypy_init_table(PyObject *self, PyObject *args);
@@ -184,6 +193,7 @@ PyObject *raypy_read_u8(PyObject *self, PyObject *args);
 PyObject *raypy_read_date(PyObject *self, PyObject *args);
 PyObject *raypy_read_time(PyObject *self, PyObject *args);
 PyObject *raypy_read_timestamp(PyObject *self, PyObject *args);
+PyObject *raypy_read_timespan(PyObject *self, PyObject *args);
 PyObject *raypy_read_guid(PyObject *self, PyObject *args);
 PyObject *raypy_get_obj_type(PyObject *self, PyObject *args);
 PyObject *raypy_table_keys(PyObject *self, PyObject *args);

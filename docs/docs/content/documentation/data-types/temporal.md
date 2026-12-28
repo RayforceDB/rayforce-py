@@ -1,12 +1,13 @@
 # :material-clock-time-two: Temporal Types
 
-There are 3 temporal types in Rayforce-Py:
+There are 4 temporal types in Rayforce-Py:
 
 | Rayforce-Py Type | Low level representation                     | Python representation |
 |------------------|----------------------------------------------|-----------------------|
 | `Date`           | Number of days since January 1st 2000        | datetime.date         |
 | `Time`           | Number of milliseconds since 00:00           | datetime.time         |
 | `Timestamp`      | Number of nanoseconds since January 1st 2000 | datetime.datetime     |
+| `Timespan`       | Number of nanoseconds (a duration)           | datetime.timedelta    |
 
 
 ### Date Usage
@@ -76,6 +77,36 @@ Timestamp(datetime.datetime(2025, 5, 10, 14, 30, 45, tzinfo=datetime.timezone.ut
 
 >>> timestamp.value
 datetime.datetime(2025, 5, 10, 14, 30, 45, tzinfo=datetime.timezone.utc)
+```
+
+### Timespan Usage
+A `Timespan` is a duration in nanoseconds. Subtracting one `Timestamp` from another gives a `Timespan`.
+
+```python
+>>> import datetime as dt
+>>> from rayforce import Timespan, Timestamp, Vector
+
+>>> Timespan(dt.timedelta(hours=1, minutes=30))  # As datetime.timedelta object
+Timespan(datetime.timedelta(seconds=5400))
+
+>>> Timespan(1_500_000_000)  # As number of nanoseconds
+Timespan(datetime.timedelta(seconds=1, microseconds=500000))
+
+>>> start = Vector([dt.datetime(2001, 1, 1)], ray_type=Timestamp)
+>>> end = Vector([dt.datetime(2001, 1, 2)], ray_type=Timestamp)
+>>> (end - start).to_numpy()
+array([86400000000000], dtype='timedelta64[ns]')
+```
+
+A `Timespan` holds signed int64 nanoseconds, so it covers about ±106751 days; a larger `timedelta` raises `OverflowError`. `.value` returns a `datetime.timedelta`, which truncates sub-microsecond nanoseconds toward zero; use `to_nanos()` for the exact value.
+
+To convert a NumPy `timedelta64` array back into a `Timespan` vector, pass `ray_type=Timespan`. Without it, `Vector.from_numpy` maps `timedelta64` to `Time` (milliseconds since midnight), as before. Any fixed unit works, including multiples such as `timedelta64[2D]`. A value outside the `Timespan` range raises `OverflowError`; it is not wrapped. Units finer than a nanosecond (`ps`, `fs`, `as`) round toward negative infinity, as NumPy's `astype("timedelta64[ns]")` does: `-1` ps becomes `-1` ns. `NaT` becomes a null element. The calendar units `Y` and `M` have no fixed length and raise `RayforceInitError`.
+
+```python
+>>> import numpy as np
+>>> v = Vector.from_numpy(np.array([1, "NaT"], dtype="timedelta64[ns]"), ray_type=Timespan)
+>>> v[0].to_nanos()
+1
 ```
 
 ### Shift Timezone

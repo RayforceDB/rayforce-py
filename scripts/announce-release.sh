@@ -1,97 +1,42 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Usage: ZULIP_BOT_API_KEY=... ./announce-release.sh VERSION [DEBUG]
+#
+# Posts the version's changelog section to the Zulip stream Announcements.
+# Pass DEBUG=1 to print the message instead of sending it.
+set -euo pipefail
 
-# Usage: ./announce-release.sh VERSION [BOT_API_KEY]
+VERSION="${1:?usage: $0 VERSION [DEBUG]}"
+DEBUG="${2:-}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 
-VERSION=${1}
-BOT_API_KEY=${2}
-DEBUG=${3}
+SECTION="$("$root/scripts/changelog-section.sh" "$VERSION")"
 
-if [ -z "$VERSION" ]; then
-  echo "Error: VERSION is required"
-  echo "Usage: $0 VERSION [BOT_API_KEY]"
-  exit 1
-fi
-
-if [ -z "$BOT_API_KEY" ]; then
-  echo "Error: BOT_API_KEY is required"
-  echo "Usage: $0 VERSION BOT_API_KEY"
-  exit 1
-fi
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-CHANGELOG="${PROJECT_ROOT}/docs/docs/content/CHANGELOG.md"
-
-if [ ! -f "${CHANGELOG}" ]; then
-  echo "Warning: CHANGELOG not found at ${CHANGELOG}"
-  CHANGELOG_CONTENT=""
-else
-  CHANGELOG_CONTENT=$(awk -v version="${VERSION}" '
-    BEGIN {
-      collecting=0
-      found_version=0
-      # Escape dots in version for regex matching
-      escaped_version = version
-      gsub(/\./, "\\.", escaped_version)
-    }
-    {
-      # Stop collecting at next version entry (check this first to avoid including it)
-      if (collecting && $0 ~ /^## \*\*`/) {
-        exit 0
-      }
-      # Start collecting when we find the version line
-      # Pattern: ## **`VERSION`**
-      if ($0 ~ "^## \\*\\*`" escaped_version "`\\*\\*") {
-        collecting=1
-        found_version=1
-        print
-        next
-      }
-      # Collect lines while we are in the version section
-      if (collecting) {
-        print
-      }
-    }
-    END {
-      if (!found_version) {
-        exit 1
-      }
-    }
-  ' "${CHANGELOG}")
-
-  if [ $? -ne 0 ] || [ -z "${CHANGELOG_CONTENT}" ]; then
-    echo "Exit: No changelog entry found for version ${VERSION}"
-    exit 1
-  fi
-fi
-
-# Pre-release label for PEP 440 alpha/beta/rc versions
+# PEP 440 pre-releases: 2.5.0a1, 2.5.0b1, 2.5.0rc1.
 LABEL=""
-case "${VERSION}" in
+case "$VERSION" in
+  *rc[0-9]*) LABEL="[RC] " ;;
   *a[0-9]*)  LABEL="[ALPHA] " ;;
-  *b[0-9]*)  LABEL="[BETA] "  ;;
-  *rc[0-9]*) LABEL="[RC] "    ;;
+  *b[0-9]*)  LABEL="[BETA] " ;;
 esac
 
-CONTENT="**${LABEL}New Rayforce-Py Version is Released!**"
+CONTENT="**${LABEL}New Rayforce-Py Version is Released!**
 
-if [ -n "${CHANGELOG_CONTENT}" ]; then
-  CONTENT="${CONTENT}
+${SECTION}"
 
-${CHANGELOG_CONTENT}"
-fi
-
-if [ "$DEBUG" == 1 ]; then
-  echo "${CONTENT}"
+if [ "$DEBUG" = 1 ]; then
+  echo "$CONTENT"
   exit 0
 fi
+[ -n "${ZULIP_BOT_API_KEY:-}" ] || { echo "Error: ZULIP_BOT_API_KEY is not set" >&2; exit 1; }
 
-curl -X POST https://rayforcedb.zulipchat.com/api/v1/messages \
-  -u releases-bot@rayforcedb.zulipchat.com:${BOT_API_KEY} \
+# The key goes to curl on stdin (-K -), so it is in no process's arguments. The
+# text is URL-encoded: sent with -d, an `&` or `+` in a changelog entry would cut
+# or change the message. --fail-with-body prints Zulip's reason on a rejection.
+curl --fail-with-body -sS -X POST https://rayforcedb.zulipchat.com/api/v1/messages \
+  -K - <<<"user = \"releases-bot@rayforcedb.zulipchat.com:${ZULIP_BOT_API_KEY}\"" \
   -d type=stream \
   -d "to=Announcements" \
   -d topic="Rayforce-Py" \
-  -d "content=${CONTENT}"
-
-echo ""
-echo "✅ Announcement sent to Zulip!"
+  --data-urlencode "content=${CONTENT}"
+echo
+echo "Announcement sent to Zulip"

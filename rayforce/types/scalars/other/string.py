@@ -76,7 +76,7 @@ class String(Scalar):
             yield String(ch)
 
     def to_numpy(self) -> t.Any:
-        return np.array(list(self.to_python()))
+        return np.array(list(self.to_python()), dtype=str)
 
 
 TypeRegistry.register(-r.TYPE_STR, String)

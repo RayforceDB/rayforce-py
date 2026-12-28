@@ -2,6 +2,7 @@ import datetime as dt
 
 import pytest
 
+from rayforce.plugins.errors import PDDataFrameConversionError
 from rayforce.plugins.pandas import from_pandas
 from rayforce.types import B8, F64, I16, I32, I64, U8, Date, Symbol, Timestamp
 from rayforce.types.null import Null
@@ -372,3 +373,39 @@ def test_from_pandas_unsigned_ints(pandas):
     assert_column_values(table, "u16", [0, 40000, 65535])
     assert_column_values(table, "u32", [0, 3_000_000_000, 4_294_967_295])
     assert_column_values(table, "u64", [0, 1, 9_000_000_000_000_000_000])
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda pd: pd.DataFrame([[1, 2]], columns=["a", "a"]), "Duplicate column names: 'a'"),
+        (lambda pd: pd.DataFrame({0: [1], 1: [2]}), r"must be str; got 0 \(int\) and 1 more"),
+        (
+            lambda pd: pd.DataFrame(
+                [[1, 2]], columns=pd.MultiIndex.from_tuples([("a", "x"), ("a", "y")])
+            ),
+            "2-level MultiIndex",
+        ),
+        (lambda pd: pd.DataFrame({"m": ["x", 1, 2.5]}), "Column 'm'.*row 1 is int 1$"),
+        (lambda pd: pd.DataFrame({"b": [b"x", b"y"]}), "Column 'b'.*bytes b'x'; decode it first"),
+        (lambda pd: pd.DataFrame({"l": [[1, 2], [3]]}), "Column 'l'.*row 0 is list"),
+    ],
+)
+def test_from_pandas_unconvertible_columns_name_the_problem(pandas, make, message):
+    # These used to fail inside the conversion with AttributeError, "bad
+    # argument type for built-in operation" or an ambiguous-truth ValueError.
+    with pytest.raises(PDDataFrameConversionError, match=message):
+        from_pandas(make(pandas))
+
+
+def test_from_pandas_index_only_frame_says_reset_index(pandas):
+    df = pandas.DataFrame({"a": [1, 2], "b": [3, 4]}).set_index(["a", "b"])
+    with pytest.raises(ValueError, match=r"Cannot convert empty DataFrame.*reset_index"):
+        from_pandas(df)
+
+
+def test_from_pandas_object_column_with_nulls_still_converts(pandas):
+    df = pandas.DataFrame({"s": ["x", None, "y"]})
+    table = from_pandas(df)
+    vec = table.at_column("s")
+    assert [None if vec[i] is Null else vec[i].value for i in range(3)] == ["x", None, "y"]

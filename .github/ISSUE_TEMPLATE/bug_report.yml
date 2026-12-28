@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in rayforce-py behaves wrongly, crashes or fails to install.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The smallest script that shows it, with the sample data it needs, and the full traceback.
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: rayforce-py version
+      description: The output of `python -c "import rayforce; print(rayforce.version)"`, or the commit when you build from source.
+      placeholder: "2.4.0"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and Python
+      description: The OS and CPU, and the output of `python --version`.
+      placeholder: "Ubuntu 24.04 x86_64, Python 3.13.1"
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: "What may matter: the versions of pandas, polars or pyarrow involved, or a core built from your own checkout."

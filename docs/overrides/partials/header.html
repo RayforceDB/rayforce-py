@@ -1,0 +1,38 @@
+{#-
+  Site navigation in rayforcedb.com's style, replacing Material's header on
+  every page. The landing page gets the bare bar (styled by landing.css); the
+  other pages get the same bar as a Material header with search and the drawer
+  (styled by extra.css). The links are the top-level entries of `nav`.
+-#}
+{% macro first_url(item) %}{% if item.children %}{{ first_url(item.children | first) }}{% else %}{{ item.url | url }}{% endif %}{% endmacro %}
+{% set landing = page and page.is_homepage %}
+<header class="nav{% if not landing %} md-header docs-site-nav{% endif %}" data-md-component="header">
+  <nav class="nav-inner rf-container{% if not landing %} md-header__inner{% endif %}" aria-label="{{ lang.t('header') }}">
+    <a href="{{ nav.homepage.url | url }}" class="nav-brand md-logo" aria-label="{{ config.site_name }}" data-md-component="logo">
+      {% include "partials/logo.html" %}
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="nav-links{% if not landing %} docs-nav-links{% endif %}">
+      {% for item in nav if not item.is_homepage %}
+        <a href="{{ first_url(item) | trim }}"{% if item.active %} class="active"{% endif %}>{{ item.title }}</a>
+      {% endfor %}
+      <a href="https://rayforcedb.com/" class="nav-playground" target="_blank" rel="noopener">RayforceDB ↗</a>
+      {% if not landing %}
+        <label class="docs-search-trigger md-icon" for="__search" aria-label="Search documentation">
+          {% include ".icons/material/magnify.svg" %}
+          <span>Search</span>
+        </label>
+        <label class="docs-browse-trigger" for="__drawer">Browse documentation</label>
+      {% endif %}
+      <a class="nav-github" href="{{ config.repo_url }}" target="_blank" rel="noopener" aria-label="{{ config.site_name }} on GitHub">
+        {% include ".icons/fontawesome/brands/github.svg" %}
+        <span>GitHub</span>
+      </a>
+    </div>
+    {% if not landing %}
+      {% include "partials/search.html" %}
+    {% endif %}
+  </nav>
+</header>

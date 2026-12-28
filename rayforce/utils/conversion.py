@@ -26,6 +26,7 @@ def python_to_ray(value: t.Any, ray_type: type[RayObject] | None = None) -> r.Ra
         Symbol,
         Table,
         Time,
+        Timespan,
         Timestamp,
     )
 
@@ -58,6 +59,8 @@ def python_to_ray(value: t.Any, ray_type: type[RayObject] | None = None) -> r.Ra
         return Date(value).ptr
     if isinstance(value, dt.time):
         return Time(value).ptr
+    if isinstance(value, dt.timedelta):
+        return Timespan(value).ptr
     if isinstance(value, uuid.UUID):
         return GUID(value).ptr
     if isinstance(value, str):

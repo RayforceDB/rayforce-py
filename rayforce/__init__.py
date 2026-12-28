@@ -3,14 +3,23 @@ Python bindings for RayforceDB
 """
 
 import ctypes
+import os
 from pathlib import Path
 import sys
 
+from rayforce import _rayforce_c
 from rayforce.ffi import FFI
 
 FFI.init_runtime()
 
-version = "2.4.0"
+if hasattr(os, "register_at_fork"):
+    # A forked child has none of the pool's worker threads (multiprocessing's
+    # "fork" start method, os.fork); without this it crashes on large data.
+    # A child forked from another thread cannot run rayforce at all, and
+    # fork_child makes its error say so.
+    os.register_at_fork(before=_rayforce_c.pool_stop, after_in_child=_rayforce_c.fork_child)
+
+version = "3.0.0"
 
 if sys.platform == "linux" or sys.platform == "darwin":
     lib_name = "_rayforce_c.so"
@@ -81,6 +90,7 @@ from .types import (  # noqa: E402
     Table,
     TableColumnInterval,
     Time,
+    Timespan,
     Timestamp,
     Vector,
 )
@@ -146,6 +156,7 @@ __all__ = [
     "Table",
     "TableColumnInterval",
     "Time",
+    "Timespan",
     "Timestamp",
     "Vector",
     "core_version",
