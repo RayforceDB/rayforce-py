@@ -492,3 +492,26 @@ def test_from_arrow_binary_fallback_refuses_non_utf8(monkeypatch):
     arr = pa.array([b"ok", b"\xff\xfe"], pa.large_binary())
     with pytest.raises(errors.ParquetConversionError, match=r"'s'.*not UTF-8"):
         from_arrow(pa.table({"s": arr}))
+
+
+def test_from_arrow_sentinels_read_as_null_without_bitmap():
+    # Same reading as Vector.from_numpy; it used to depend on whether the
+    # column also held a real null.
+    pa = pytest.importorskip("pyarrow")
+    table = from_arrow(pa.table({"f": [1.0, float("nan"), 2.0], "i": [1, -(2**63), 2]}))
+    assert _column(table, "f") == [1.0, None, 2.0]
+    assert _column(table, "i") == [1, None, 2]
+
+
+def test_arrow_fast_path_rejects_short_null_bitmap():
+    from rayforce import _rayforce_c as r
+
+    class Fake:
+        def buffers(self):
+            return [b"\x00", bytes(8 * 100)]
+
+        def __len__(self):
+            return 100
+
+    with pytest.raises(ValueError, match="null bitmap"):
+        r.init_vector_from_arrow_array(r.TYPE_I64, Fake())

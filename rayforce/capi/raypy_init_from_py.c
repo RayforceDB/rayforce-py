@@ -489,9 +489,15 @@ PyObject *raypy_init_vector(PyObject *self, PyObject *args) {
     Py_ssize_t length = PyLong_AsSsize_t(second_arg);
     if (length < 0 && PyErr_Occurred())
       return NULL;
-    /* Beyond any address space; the core allocator traps on such sizes on
-     * x86_64 instead of returning an error. */
-    if (length > ((Py_ssize_t)1 << 43))
+    /* Every element is zero-filled, so more than physical memory can only
+     * thrash until the OS kills the process (and the core allocator traps on
+     * x86_64 for sizes past the address space). */
+    size_t elem_bytes = vec_elem_size_for_init((int8_t)vector_type_code);
+    if (elem_bytes == 0)
+      elem_bytes = sizeof(ray_t *);
+    uint64_t phys_bytes =
+        (uint64_t)sysconf(_SC_PHYS_PAGES) * (uint64_t)sysconf(_SC_PAGESIZE);
+    if (length > 0 && (uint64_t)length > phys_bytes / elem_bytes)
       return PyErr_NoMemory();
 
     if (vector_type_code == RAY_LIST) {

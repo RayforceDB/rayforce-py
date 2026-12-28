@@ -2,6 +2,33 @@
 
 All notable changes to Rayforce-Py are documented in this file.
 
+## **Unreleased**
+
+### Breaking changes
+
+- **`from_arrow` / `load_parquet`:** `NaN` in a float column and the minimum
+  value of a signed integer column now read as `Null`, the same as
+  `Vector.from_numpy`. Before, they were values unless the column also held a
+  real Arrow null, which then turned them into nulls too.
+- **`Vector.from_numpy(arr, ray_type=...)`** raises `RayforceInitError` when a
+  value does not fit the target type or is `NaN` for an integer target. Before,
+  the value wrapped (`2**40` as `Date` became `0`).
+- **`Vector(length=n)`** raises `MemoryError` when `n` elements need more than
+  the machine's physical memory.
+
+### Fixes
+
+- **`Vector.from_numpy` on datetime64 / timedelta64:** values that overflow the
+  unit conversion raised numpy's `OverflowError` instead of
+  `RayforceInitError`; `ray_type` was ignored without validation. `ray_type` is
+  now checked, and `Date` / `Timestamp` convert the array to that type.
+- **`Vector.from_numpy`:** a bytes array that is not valid UTF-8 raised
+  `UnicodeDecodeError` instead of `RayforceInitError`.
+- **`Vector(length=2**40, ray_type=I64)`** thrashed until the OS killed the
+  process.
+- An Arrow validity bitmap shorter than its array was skipped, so nulls loaded
+  as values; it now raises `ValueError`.
+
 ## **`3.0.0`** - 2026-12-28
 
 ### Improvements

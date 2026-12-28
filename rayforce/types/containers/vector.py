@@ -86,6 +86,13 @@ _NUMPY_DTYPES: dict[int, t.Any] = {
 }
 
 
+def _cast_temporal(arr: t.Any, dtype: str) -> t.Any:
+    try:
+        return arr.astype(dtype)
+    except OverflowError as e:
+        raise errors.RayforceInitError(f"numpy array holds values that overflow {dtype}") from e
+
+
 def _check_range(values: t.Any, valid: t.Any, lo: int, hi: int, what: str) -> None:
     if ((values[valid] < lo) | (values[valid] > hi)).any():
         raise errors.RayforceInitError(f"numpy array holds values outside the {what} range")
@@ -400,22 +407,39 @@ class Vector(
             arr = arr.astype(arr.dtype.newbyteorder("="))
         arr = np.ascontiguousarray(arr)
 
-        if ray_type is not None and arr.dtype.kind not in ("M", "m"):
+        type_code = None
+        if ray_type is not None:
             if isinstance(ray_type, bool) or not (
                 isinstance(ray_type, int) or isinstance(getattr(ray_type, "type_code", None), int)
             ):
                 raise errors.RayforceInitError(f"Invalid ray_type: {ray_type!r}")
             type_code = abs(ray_type if isinstance(ray_type, int) else ray_type.type_code)
+
+        if arr.dtype.kind == "M" and type_code is not None:
+            # Honour Date/Timestamp by converting the unit; the code below then
+            # picks the type from the resolution.
+            unit = {r.TYPE_DATE: "D", r.TYPE_TIMESTAMP: "ns"}.get(type_code)
+            if unit is None:
+                raise errors.RayforceInitError(
+                    f"datetime64 array converts to Date or Timestamp, not ray_type {ray_type!r}"
+                )
+            arr = _cast_temporal(arr, f"datetime64[{unit}]")
+        if arr.dtype.kind == "m" and type_code not in (None, r.TYPE_TIME, r.TYPE_TIMESPAN):
+            raise errors.RayforceInitError(
+                f"timedelta64 array converts to Time or Timespan, not ray_type {ray_type!r}"
+            )
+
+        if type_code is not None and arr.dtype.kind not in ("M", "m"):
             target_dtype = _RAY_TO_NUMPY.get(type_code)
             if target_dtype is None:
                 if type_code not in (r.TYPE_SYMBOL, r.TYPE_STR, r.TYPE_GUID):
                     raise errors.RayforceInitError(
                         f"from_numpy cannot build a vector of ray_type {ray_type!r}"
                     )
-                items = arr.tolist()
-                if arr.dtype.kind == "S":
-                    items = [x.decode() for x in items]
                 try:
+                    items = arr.tolist()
+                    if arr.dtype.kind == "S":
+                        items = [x.decode() for x in items]
                     return cls(items=items, ray_type=type_code)
                 except (TypeError, ValueError, RuntimeError) as e:
                     raise errors.RayforceInitError(
@@ -424,6 +448,15 @@ class Vector(
             if arr.dtype.name != target_dtype:
                 # Never reinterpret raw bytes of another dtype (object arrays hold
                 # pointers): convert the values, or refuse.
+                if arr.dtype.kind in "iuf" and np.dtype(target_dtype).kind in "iu":
+                    # astype wraps out-of-range values and turns NaN into a
+                    # platform-dependent integer.
+                    info = np.iinfo(target_dtype)
+                    if not ((arr >= info.min) & (arr < info.max + 1)).all():
+                        raise errors.RayforceInitError(
+                            f"numpy array holds values (or NaN) outside the range of "
+                            f"ray_type {ray_type!r}"
+                        )
                 try:
                     arr = np.ascontiguousarray(arr.astype(target_dtype))
                 except (TypeError, ValueError, OverflowError) as e:
@@ -461,7 +494,7 @@ class Vector(
                     ptr=FFI.init_vector_from_raw_buffer(r.TYPE_DATE, len(int_arr), int_arr.data)
                 )
             # Any other resolution -> convert to ns -> Timestamp
-            ns_view = arr.astype("datetime64[ns]").view(np.int64)
+            ns_view = _cast_temporal(arr, "datetime64[ns]").view(np.int64)
             nat_mask = ns_view == _I64_NULL
             _check_range(
                 ns_view,
@@ -479,22 +512,20 @@ class Vector(
 
         # timedelta64 with ray_type=Timespan -> Timespan (int64 nanoseconds).
         # This is the inverse of Vector.to_numpy() on a Timespan vector.
-        if arr.dtype.kind == "m" and ray_type is not None:
-            type_code = abs(ray_type if isinstance(ray_type, int) else ray_type.type_code)
-            if type_code == r.TYPE_TIMESPAN:
-                # Range-checked before scaling; NaT maps to the null sentinel.
-                ns_arr, nat_mask = _timedelta64_to_timespan_ns(arr)
-                vec = cls(
-                    ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIMESPAN, len(ns_arr), ns_arr.data)
-                )
-                _apply_null_mask(vec, nat_mask)
-                return vec
+        if arr.dtype.kind == "m" and type_code == r.TYPE_TIMESPAN:
+            # Range-checked before scaling; NaT maps to the null sentinel.
+            ns_arr, nat_mask = _timedelta64_to_timespan_ns(arr)
+            vec = cls(
+                ptr=FFI.init_vector_from_raw_buffer(r.TYPE_TIMESPAN, len(ns_arr), ns_arr.data)
+            )
+            _apply_null_mask(vec, nat_mask)
+            return vec
 
         # timedelta64 -> Time (milliseconds since midnight). This stays the
         # default for backward compatibility; pass ray_type=Timespan for
         # durations, which keeps nanoseconds and the full int64 range.
         if arr.dtype.kind == "m":
-            arr_ms = arr.astype("timedelta64[ms]")
+            arr_ms = _cast_temporal(arr, "timedelta64[ms]")
             raw_i64 = arr_ms.view(np.int64)
             nat_mask = raw_i64 == _I64_NULL
             _check_range(raw_i64, ~nat_mask, int(_I32_NULL) + 1, np.iinfo(np.int32).max, "Time")
@@ -506,7 +537,10 @@ class Vector(
         if arr.dtype.kind in ("U", "S", "O"):
             items = arr.tolist()
             if arr.dtype.kind == "S":
-                items = [x.decode() if isinstance(x, bytes) else x for x in items]
+                try:
+                    items = [x.decode() for x in items]
+                except UnicodeDecodeError as e:
+                    raise errors.RayforceInitError(f"Bytes array is not valid UTF-8: {e}") from e
             if arr.dtype.kind == "O":
                 # Object arrays carry anything: accept all-str or all-UUID (None is
                 # a null), and name the offender instead of failing deep in C.
