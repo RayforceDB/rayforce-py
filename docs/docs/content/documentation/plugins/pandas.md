@@ -61,3 +61,16 @@ The `from_pandas()` function automatically infers Rayforce types from Pandas dty
 | `object`, `string`, `str` | `Symbol` |
 | `date` (object dtype with date objects) | `Date` |
 | `datetime64[ns]`, `datetime64` | `Timestamp` |
+
+## What is not converted
+
+- **The index.** Only columns become Table columns; a named or non-default
+  index is dropped. Call `df.reset_index()` first to keep it as a column.
+- **Column labels a Table cannot hold** raise `PDDataFrameConversionError`
+  before anything is converted: duplicate names, names that are not `str`
+  (`df.columns = df.columns.astype(str)` turns them into names) and
+  MultiIndex columns (join the levels into one name each).
+- **An `object` column of anything but `str`** (and nulls) raises
+  `PDDataFrameConversionError` naming the column and the first other value:
+  a mix of numbers and strings, `bytes` (decode them first) or lists.
+
