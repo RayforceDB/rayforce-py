@@ -34,10 +34,10 @@ Vector([I64(0), I64(0), I64(0)])
 
 `Vector(ray_type=..., length=n)` allocates and zero-fills all `n` elements at
 once: `n` times the element size (for example 8 bytes for `I64`, 16 for
-`String` and `GUID`). `length=2**31` with `String` is
-32 GiB, so on a machine with less free memory the call does not fail: it runs
-as long as the system takes to page that much, which looks like a hang.
-Lengths past `2**43` raise `MemoryError`.
+`String` and `GUID`). A request larger than the machine's physical memory
+raises `MemoryError`. One that fits physical memory but not what is free still
+succeeds, and pages for as long as the system takes. Inside a container the
+check reads the host's memory, not the container's limit.
 
 ### Accessing and Setting Values
 ```python

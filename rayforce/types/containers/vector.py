@@ -223,7 +223,7 @@ class Vector(
 
         elif length is not None and ray_type is not None:
             # Allocates and zero-fills all `length` elements now (8 or 16 bytes
-            # each): past free memory this pages instead of failing.
+            # each); the C side refuses more than physical memory (MemoryError).
             type_code = abs(ray_type if isinstance(ray_type, int) else ray_type.type_code)
             self.ptr = FFI.init_vector(type_code, length)
 
