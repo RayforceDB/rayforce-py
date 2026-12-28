@@ -12,6 +12,19 @@ All notable changes to Rayforce-Py are documented in this file.
   comparison and the
   [rayforce-q changelog](https://github.com/RayforceDB/rayforce-q/blob/master/docs/CHANGELOG.md).
 
+### Features
+
+- **`rayforce.plugins.pyarrow.to_arrow(table)`** converts a Rayforce `Table` to
+  a `pyarrow.Table`, the counterpart of `from_arrow` (#8). PyArrow stays
+  optional (`pip install rayforce-py[parquet]`). Column order, integer widths
+  and nulls are kept (the minimum of a signed integer type and `NaN` are nulls,
+  as the engine reads them); `timestamp_unit` picks the Arrow timestamp unit, and
+  conversions that would truncate or overflow raise `RayforceConversionError`.
+  Rayforce stores a zero-length string as its null, so empty strings arrive in
+  Arrow as nulls (also after a `from_arrow` round trip); strings with at least
+  one byte, such as `" "`, stay values. The result owns its buffers, so it stays
+  valid after the source `Table` is freed.
+
 ### Breaking changes
 
 - `Operation.TIMESTAMP` is removed: the core no longer has a `timestamp`
@@ -46,6 +59,11 @@ All notable changes to Rayforce-Py are documented in this file.
   run any parallel operation (`os.fork`, `multiprocessing` with the `fork` start
   method) died on its first large operation. The worker pool is now stopped
   before a fork and restarts on demand in both processes.
+- A process forked from a thread other than the one that imported `rayforce`
+  cannot run it: the runtime is bound to that thread. Every call there now
+  raises a `RuntimeError` that says so and points at the `spawn` and
+  `forkserver` start methods, instead of the generic "other thread" error
+  (#58).
 - The wheel build script pinned the core at `v3.0.1` and `rayforce-q` at `2.5.0`
   while the code targets `v3.5.0` / `2.7.1`, and it failed on ARM Linux by
   passing an x86 `-march`.
@@ -80,6 +98,14 @@ All notable changes to Rayforce-Py are documented in this file.
   either byte order (e.g. big-endian `>m8[ns]`) correctly, including
   non-contiguous views such as `arr[::2]` or `arr[::-1]`, where only the
   selected elements are converted and range-checked.
+- **`from_pandas`:** duplicate column names, names that are not `str`,
+  MultiIndex columns and `object` columns holding non-`str` values (numbers
+  mixed with strings, `bytes`, lists) failed with unrelated errors
+  (`AttributeError: 'DataFrame' object has no attribute 'dtype'`,
+  `TypeError: bad argument type for built-in operation`, `ValueError: The
+  truth value of an array ... is ambiguous`). They now raise
+  `PDDataFrameConversionError` naming the column and the value. An empty frame
+  whose data is all in its index says to call `reset_index()` (#60).
 - The vector guide says that `Vector(ray_type=..., length=n)` allocates and
   zero-fills all `n` elements at once, so a request past free memory pages
   instead of failing (#59).
