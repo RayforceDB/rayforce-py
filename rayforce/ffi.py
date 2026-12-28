@@ -59,6 +59,11 @@ class FFI:
 
     @staticmethod
     @errors.error_handler
+    def init_timespan(value: t.Any) -> r.RayObject:
+        return r.init_timespan(value)
+
+    @staticmethod
+    @errors.error_handler
     def init_guid(value: t.Any) -> r.RayObject:
         return r.init_guid(value)
 
@@ -121,6 +126,11 @@ class FFI:
     @errors.error_handler
     def read_timestamp(obj: r.RayObject) -> t.Any:
         return r.read_timestamp(obj)
+
+    @staticmethod
+    @errors.error_handler
+    def read_timespan(obj: r.RayObject) -> t.Any:
+        return r.read_timespan(obj)
 
     @staticmethod
     @errors.error_handler
