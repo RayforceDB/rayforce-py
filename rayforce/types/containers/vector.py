@@ -87,10 +87,20 @@ _NUMPY_DTYPES: dict[int, t.Any] = {
 
 
 def _cast_temporal(arr: t.Any, dtype: str) -> t.Any:
+    overflow = errors.RayforceInitError(f"numpy array holds values that overflow {dtype}")
     try:
-        return arr.astype(dtype)
+        out = arr.astype(dtype)
     except OverflowError as e:
-        raise errors.RayforceInitError(f"numpy array holds values that overflow {dtype}") from e
+        raise overflow from e
+    if out.dtype != arr.dtype and np.can_cast(arr.dtype, out.dtype, "safe"):
+        # A cast to a finer unit is lossless, so it must round-trip. numpy
+        # before 2.5 wraps silently when it overflows, and no version checks
+        # years and months; casting back to the coarser unit cannot overflow,
+        # so a wrapped value shows up as a mismatch.
+        valid = ~np.isnat(arr)
+        if (out.astype(arr.dtype)[valid] != arr[valid]).any():
+            raise overflow
+    return out
 
 
 def _check_range(values: t.Any, valid: t.Any, lo: int, hi: int, what: str) -> None:

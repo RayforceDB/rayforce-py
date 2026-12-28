@@ -282,6 +282,8 @@ def test_absurd_vector_length_raises(ray_type):
         np.array(["3000-01-01"], dtype="M8[us]"),
         np.array([2**40], dtype="M8[s]"),
         np.array([2**45], dtype="m8[h]"),
+        np.array([2**62], dtype="M8[Y]"),
+        np.array(["NaT", "3000-01-01"], dtype="M8[us]"),
     ],
 )
 def test_temporal_unit_overflow_is_init_error(arr):

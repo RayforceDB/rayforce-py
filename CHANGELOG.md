@@ -132,7 +132,8 @@ All notable changes to Rayforce-Py are documented in this file.
   corrects the `symlink` and `symfile` parameter descriptions. Documentation
   only: behaviour is unchanged.
 - **`Vector.from_numpy` on datetime64 / timedelta64:** values that overflow the
-  unit conversion raised numpy's `OverflowError` instead of
+  unit conversion raised numpy's `OverflowError` (or, with numpy before 2.5 and
+  for year or month units with any numpy, wrapped silently) instead of
   `RayforceInitError`; `ray_type` was ignored without validation. `ray_type` is
   now checked, and `Date` / `Timestamp` convert the array to that type.
 - **`Vector.from_numpy`:** a bytes array that is not valid UTF-8 raised
