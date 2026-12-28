@@ -2,33 +2,6 @@
 
 All notable changes to Rayforce-Py are documented in this file.
 
-## **Unreleased**
-
-### Breaking changes
-
-- **`from_arrow` / `load_parquet`:** `NaN` in a float column and the minimum
-  value of a signed integer column now read as `Null`, the same as
-  `Vector.from_numpy`. Before, they were values unless the column also held a
-  real Arrow null, which then turned them into nulls too.
-- **`Vector.from_numpy(arr, ray_type=...)`** raises `RayforceInitError` when a
-  value does not fit the target type or is `NaN` for an integer target. Before,
-  the value wrapped (`2**40` as `Date` became `0`).
-- **`Vector(length=n)`** raises `MemoryError` when `n` elements need more than
-  the machine's physical memory.
-
-### Fixes
-
-- **`Vector.from_numpy` on datetime64 / timedelta64:** values that overflow the
-  unit conversion raised numpy's `OverflowError` instead of
-  `RayforceInitError`; `ray_type` was ignored without validation. `ray_type` is
-  now checked, and `Date` / `Timestamp` convert the array to that type.
-- **`Vector.from_numpy`:** a bytes array that is not valid UTF-8 raised
-  `UnicodeDecodeError` instead of `RayforceInitError`.
-- **`Vector(length=2**40, ray_type=I64)`** thrashed until the OS killed the
-  process.
-- An Arrow validity bitmap shorter than its array was skipped, so nulls loaded
-  as values; it now raises `ValueError`.
-
 ## **`3.0.0`** - 2026-12-28
 
 ### Improvements
@@ -74,6 +47,15 @@ All notable changes to Rayforce-Py are documented in this file.
   values, for `datetime64`/`timedelta64` values outside the `Date`/`Time`/
   `Timestamp` range (they used to wrap silently), for object arrays that mix
   types, and for an invalid `ray_type`.
+- **`from_arrow` / `load_parquet`:** `NaN` in a float column and the minimum
+  value of a signed integer column now read as `Null`, the same as
+  `Vector.from_numpy`. Before, they were values unless the column also held a
+  real Arrow null, which then turned them into nulls too.
+- **`Vector.from_numpy(arr, ray_type=...)`** raises `RayforceInitError` when a
+  value does not fit the target type or is `NaN` for an integer target. Before,
+  the value wrapped (`2**40` as `Date` became `0`).
+- **`Vector(length=n)`** raises `MemoryError` when `n` elements need more than
+  the machine's physical memory.
 
 ### Fixes
 
@@ -134,8 +116,8 @@ All notable changes to Rayforce-Py are documented in this file.
   `PDDataFrameConversionError` naming the column and the value. An empty frame
   whose data is all in its index says to call `reset_index()` (#60).
 - The vector guide says that `Vector(ray_type=..., length=n)` allocates and
-  zero-fills all `n` elements at once, so a request past free memory pages
-  instead of failing (#59).
+  zero-fills all `n` elements at once, and that a request past physical memory
+  raises `MemoryError` (#59).
 - The test configuration sets `asyncio_default_fixture_loop_scope`, which
   newer pytest-asyncio requires when warnings are errors; CI's coverage job
   failed without it.
@@ -149,6 +131,17 @@ All notable changes to Rayforce-Py are documented in this file.
   guide has a runnable example, names the added `date` or `part` column, and
   corrects the `symlink` and `symfile` parameter descriptions. Documentation
   only: behaviour is unchanged.
+- **`Vector.from_numpy` on datetime64 / timedelta64:** values that overflow the
+  unit conversion raised numpy's `OverflowError` (or, with numpy before 2.5 and
+  for year or month units with any numpy, wrapped silently) instead of
+  `RayforceInitError`; `ray_type` was ignored without validation. `ray_type` is
+  now checked, and `Date` / `Timestamp` convert the array to that type.
+- **`Vector.from_numpy`:** a bytes array that is not valid UTF-8 raised
+  `UnicodeDecodeError` instead of `RayforceInitError`.
+- **`Vector(length=2**40, ray_type=I64)`** thrashed until the OS killed the
+  process.
+- An Arrow validity bitmap shorter than its array was skipped, so nulls loaded
+  as values; it now raises `ValueError`.
 
 ## **`2.4.0`**
 
