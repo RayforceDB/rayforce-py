@@ -22,24 +22,11 @@ theme:
     - search.share
     - search.suggest
 
+  # rayforcedb.com's look: one dark scheme, and the brand fonts self-hosted
+  # under assets/fonts/ (declared in assets/extra.css).
   palette:
-    - scheme: slate
-      primary: amber
-      accent: amber
-      toggle:
-        icon: material/brightness-7
-        name: Switch to light mode
-
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: amber
-      accent: amber
-      toggle:
-        icon: material/brightness-4
-        name: Switch to dark mode
-  font:
-    text: Outfit
-    code: JetBrains Mono
+    scheme: slate
+  font: false
   logo: assets/py_logo_light.svg
 
 
@@ -93,10 +80,11 @@ markdown_extensions:
   - footnotes
 
 extra_css:
-  - https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap
-  - https://adobe-fonts.github.io/source-code-pro/source-code-pro.css
-  - css/custom.css
-  - css/hero.css
+  - assets/extra.css
+  - assets/site.css
+
+extra_javascript:
+  - javascripts/site.js
 
 nav:
   - Home: index.md
