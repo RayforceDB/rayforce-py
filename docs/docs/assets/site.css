@@ -1,0 +1,39 @@
+/* Additions to the rayforcedb.com port (extra.css, landing.css) that this
+   site needs and rayforcedb.com does not. */
+
+/* Hero console holding one highlighted code block instead of the live demo. */
+.hero-console.hero-console--code { height: auto; grid-template-rows: 48px auto 34px; }
+.hero-console--code .highlight,
+.hero-console--code .highlight pre { margin: 0; }
+.hero-console--code .demo-code pre { height: auto; padding: 24px; font-size: .82rem; line-height: 1.75; }
+
+.hero-console--code .demo-foot { font-size: .62rem; }
+
+/* Material's icon and permalink markup inside the ported navigation and hero. */
+.nav-github svg { flex-shrink: 0; }
+.landing-root .headerlink { display: none; }
+
+/* The engine artwork is amber: tint it to this site's accent. */
+.hero-art::after { content: ''; position: absolute; inset: 0; background: #3d7fd0; mix-blend-mode: color; }
+html:not(.landing-page) .md-main::before { filter: grayscale(1); }
+
+/* Browser playground. */
+.pylab-container { min-height: 520px; display: grid; place-items: center; color: #8998a6; font: 600 .76rem var(--mono); }
+.pylab-iframe { display: none; width: 100%; height: 680px; border: 0; }
+
+/* Variables of the previous theme that pages still use in inline styles. */
+:root {
+  --bg-secondary: #0c1118;
+  --bg-tertiary: #17212c;
+  --border-primary: rgba(255, 255, 255, .12);
+  --text-secondary: #a9b4bf;
+  --text-tertiary: #7b8fa0;
+  --gold-500: #7fb2ee;
+  --navy-300: #5eead4;
+}
+
+/* The Rayforce-Py mark is square, not the wide RayforceDB wordmark. */
+.nav .nav-brand img { width: auto; height: 46px; }
+
+/* extra.css's inline-code padding also lands on code blocks: restore theirs. */
+.md-typeset:not(.md-search-result__article) pre > code { padding: .9em 1.2em; }

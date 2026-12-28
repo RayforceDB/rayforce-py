@@ -1,0 +1,1302 @@
+/* Rayforce docs — brand-aligned overrides for MkDocs Material
+   Mirrors website/style.css palette and typography. */
+
+/* ── Self-hosted brand fonts ──────────────────────────────────
+   Loaded from the marketing site (deployed at /assets/fonts/);
+   docs pages reference them at the absolute path so caching is
+   shared with the rest of the site. */
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('fonts/inter-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('fonts/inter-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/inter-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('fonts/oswald-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url('fonts/oswald-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('fonts/jbmono-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('fonts/jbmono-600.woff2') format('woff2');
+}
+
+/* ── Fallback font-face overrides ──────────────────────────────
+   Make system fallbacks render at the brand fonts' visual metrics
+   so the swap from fallback to web font produces no layout shift.
+   Mirrors website/style.css.  font-weight: 100 900 ensures the
+   override applies to all weights (incl 500/600/700). */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('Helvetica');
+  font-weight: 100 900;
+  size-adjust: 107%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Oswald Fallback';
+  src: local('Arial Narrow'), local('Impact'), local('Arial');
+  font-weight: 100 900;
+  size-adjust: 87%;
+  ascent-override: 100%;
+  descent-override: 31%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'JetBrains Mono Fallback';
+  src: local('Menlo'), local('Consolas'), local('Courier New');
+  font-weight: 100 900;
+  size-adjust: 99%;
+  ascent-override: 100%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+/* ── Marketing palette variables (shared semantics) ────────────
+   Mirrors website/style.css :root.  These let nav / footer rules
+   share the same tokens as the marketing site without hand-editing
+   colour values across the file. */
+:root {
+  --bg: #0a0e13;
+  --bg-section: #0d1219;
+  --bg-card: #111820;
+  --border: rgba(61,127,208, 0.1);
+  --border-hover: rgba(61,127,208, 0.25);
+  --primary: #3d7fd0;
+  --primary-light: #7fb2ee;
+  --primary-lighter: #b5d3f6;
+  --primary-pale: #e3eefb;
+  --primary-dark: #2a5c9e;
+  --accent: #5eead4;
+  --accent-blue: #60a5fa;
+  --navy: #0e1b24;
+  --text: #f1f5f9;
+  --text-muted: #7b8fa0;
+  --text-dim: #3a4f5c;
+  --max-w: 1200px;
+  --font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Oswald', 'Oswald Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', SFMono-Regular, ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* ── Brand palette ─────────────────────────────────────────────
+   Match website/style.css :root variables.  These override the
+   Material defaults at the document level so both light and dark
+   schemes pull from the same source. */
+
+:root,
+[data-md-color-scheme="default"],
+[data-md-color-scheme="slate"] {
+  /* Primary (amber/orange brand) */
+  --md-primary-fg-color: #3d7fd0;
+  --md-primary-fg-color--light: #7fb2ee;
+  --md-primary-fg-color--dark: #2a5c9e;
+  /* primary-bg is used as foreground text on primary-coloured surfaces
+     (header chrome, tabs). Keep it light so it stays legible on our
+     dark tab bar; the bar itself is overridden below. */
+  --md-primary-bg-color: #f1f5f9;
+  --md-primary-bg-color--light: rgba(241, 245, 249, 0.7);
+
+  /* Accent (cyan/teal) */
+  --md-accent-fg-color: #5eead4;
+  --md-accent-fg-color--transparent: rgba(94, 234, 212, 0.1);
+  --md-accent-bg-color: #f1f5f9;
+  --md-accent-bg-color--light: rgba(241, 245, 249, 0.7);
+
+  /* Typography */
+  --md-text-font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --md-code-font: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', SFMono-Regular, ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* Dark scheme (default) — match marketing site's bold/editorial dark theme. */
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #0a0e13;
+  --md-default-bg-color--light: #0d1219;
+  --md-default-bg-color--lighter: #111820;
+  --md-default-bg-color--lightest: #111820;
+
+  --md-default-fg-color: #f1f5f9;
+  --md-default-fg-color--light: #cbd5e1;
+  --md-default-fg-color--lighter: #7b8fa0;
+  --md-default-fg-color--lightest: #3a4f5c;
+
+  --md-typeset-color: #f1f5f9;
+  --md-typeset-a-color: #7fb2ee;
+
+  --md-code-bg-color: #0d1219;
+  --md-code-fg-color: #b5d3f6;
+
+  --md-footer-bg-color: #050810;
+  --md-footer-bg-color--dark: #050810;
+}
+
+/* Light scheme — keep, but tone marketing in. */
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #2a5c9e;
+}
+
+/* Material also applies .md-typeset to search-result articles. Keep the
+   site's display typography out of those compact result snippets. */
+
+/* ── Headings: Oswald, marketing-style ────────────────────────── */
+
+.md-typeset:not(.md-search-result__article) h1,
+.md-typeset:not(.md-search-result__article) h2,
+.md-typeset:not(.md-search-result__article) h3,
+.md-typeset:not(.md-search-result__article) h4,
+.md-typeset:not(.md-search-result__article) h5,
+.md-typeset:not(.md-search-result__article) h6,
+.md-header__title {
+  font-family: 'Oswald', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.md-typeset:not(.md-search-result__article) h1 {
+  font-weight: 700;
+  font-size: 2.4rem;
+  line-height: 1.1;
+  color: #f1f5f9;
+}
+
+.md-typeset:not(.md-search-result__article) h2 {
+  font-size: 1.7rem;
+  border-bottom: 1px solid rgba(61,127,208, 0.15);
+  padding-bottom: 0.3rem;
+  margin-top: 2.5rem;
+}
+
+.md-typeset:not(.md-search-result__article) h3 {
+  font-size: 1.3rem;
+  color: #7fb2ee;
+}
+
+/* ── Top navigation bar ──────────────────────────────────────── */
+
+.md-header {
+  background-color: rgba(10, 14, 19, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 1px 0 rgba(61,127,208, 0.1);
+  height: 64px;
+}
+.md-header__inner {
+  height: 64px;
+  align-items: center;
+  padding: 0 16px;
+}
+/* Logo: use the brand mark at full size (it already contains the
+   "Rayforce" wordmark — no separate site-name text rendered). */
+.md-header .md-logo {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+}
+.md-header .md-logo img,
+.md-header .md-logo svg {
+  height: 36px;
+  width: auto;
+  max-height: 36px;
+  display: block;
+}
+/* Spacer absorbs the room the dropped title block used to take so
+   search/repo align right. */
+.md-header__spacer {
+  flex: 1 1 auto;
+}
+
+/* tabs feature is no longer enabled — keep these defensive resets
+   in case Material renders the row from any other code path. */
+.md-tabs { display: none; }
+
+/* (tabs row dropped from features — link styles removed.) */
+
+/* ── Sidebar ─────────────────────────────────────────────────── */
+
+.md-nav__title {
+  font-family: 'Oswald', -apple-system, sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.72rem;
+  color: #7b8fa0;
+}
+
+.md-nav__link {
+  font-size: 0.78rem;
+}
+
+.md-nav__link--active {
+  color: #7fb2ee;
+  font-weight: 600;
+}
+
+/* ── Inline code & code blocks ───────────────────────────────── */
+
+.md-typeset:not(.md-search-result__article) code {
+  background: rgba(61,127,208, 0.1);
+  color: #b5d3f6;
+  padding: 0.12em 0.35em;
+  border-radius: 3px;
+  font-size: 0.88em;
+}
+
+.md-typeset:not(.md-search-result__article) pre > code {
+  background: #0d1219;
+  color: #f1f5f9;
+  border: 1px solid rgba(61,127,208, 0.08);
+}
+
+/* ── Tables ──────────────────────────────────────────────────── */
+
+.md-typeset:not(.md-search-result__article) table:not([class]) {
+  border: 1px solid rgba(61,127,208, 0.1);
+  background: rgba(17, 24, 32, 0.4);
+}
+
+.md-typeset:not(.md-search-result__article) table:not([class]) th {
+  background: rgba(61,127,208, 0.08);
+  color: #7fb2ee;
+  font-family: 'Oswald', sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.82rem;
+}
+
+/* ── Admonitions: match info-box look ────────────────────────── */
+
+.md-typeset:not(.md-search-result__article) .admonition,
+.md-typeset:not(.md-search-result__article) details {
+  border-left: 3px solid #3d7fd0;
+  background: rgba(17, 24, 32, 0.5);
+  font-size: 0.85rem;
+}
+
+.md-typeset:not(.md-search-result__article) .admonition-title,
+.md-typeset:not(.md-search-result__article) summary {
+  background: rgba(61,127,208, 0.08);
+  font-family: 'Oswald', sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #7fb2ee;
+}
+
+/* ── Buttons (.md-button) ──────────────────────────────────────
+   Match the marketing pill buttons (.btn-hero / .btn-hero-ghost in
+   landing.css) so docs CTAs read identically to the landing page:
+     .md-button          → outlined "ghost" pill
+     .md-button--primary → filled gradient pill with glow lift. */
+
+.md-typeset:not(.md-search-result__article) .md-button {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 13px 30px; border-radius: 100px;
+  font-weight: 600; font-size: .9rem;
+  text-transform: none; letter-spacing: 0;
+  color: var(--text-muted, #7b8fa0);
+  border: 1.5px solid var(--border, rgba(61,127,208, 0.2));
+  background: none;
+  transition: color .2s, border-color .2s, background .2s, box-shadow .2s, transform .2s;
+}
+
+.md-typeset:not(.md-search-result__article) .md-button:hover {
+  color: var(--text, #f1f5f9);
+  border-color: var(--border-hover, rgba(61,127,208, 0.4));
+  background: rgba(61,127,208, 0.05);
+}
+
+.md-typeset:not(.md-search-result__article) .md-button--primary {
+  color: var(--text, #f1f5f9);
+  border: 0;
+  background: linear-gradient(135deg, var(--primary, #3d7fd0), var(--primary-light, #7fb2ee));
+  box-shadow: 0 4px 20px rgba(61,127,208, 0.35);
+}
+
+.md-typeset:not(.md-search-result__article) .md-button--primary:hover {
+  color: var(--text, #f1f5f9);
+  background: linear-gradient(135deg, var(--primary, #3d7fd0), var(--primary-light, #7fb2ee));
+  box-shadow: 0 8px 32px rgba(61,127,208, 0.5);
+  transform: translateY(-2px);
+}
+
+/* ── Search ──────────────────────────────────────────────────── */
+
+.md-search__input {
+  background: rgba(17, 24, 32, 0.6);
+  color: #f1f5f9;
+}
+
+.md-search__input::placeholder {
+  color: #7b8fa0;
+}
+
+/* ── Links inside body ──────────────────────────────────────── */
+
+.md-typeset:not(.md-search-result__article) a {
+  color: #7fb2ee;
+  transition: color .15s;
+}
+
+.md-typeset:not(.md-search-result__article) a:hover {
+  color: #5eead4;
+}
+
+/* ── Footer ──────────────────────────────────────────────────── */
+
+.md-footer {
+  border-top: 1px solid rgba(61,127,208, 0.1);
+}
+
+.md-footer-meta {
+  background-color: #050810;
+}
+
+/* ── Scrollbar ───────────────────────────────────────────────── */
+
+[data-md-color-scheme="slate"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-md-color-scheme="slate"] ::-webkit-scrollbar-track {
+  background: #0a0e13;
+}
+
+[data-md-color-scheme="slate"] ::-webkit-scrollbar-thumb {
+  background: rgba(61,127,208, 0.2);
+  border-radius: 5px;
+}
+
+[data-md-color-scheme="slate"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(61,127,208, 0.4);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Landing page — break Material's content wrappers
+   so the marketing hero renders edge-to-edge like the original
+   website/index.html (no 1220px max-width from .md-main__inner,
+   no .md-content padding, no .md-grid margins).  The landing
+   provides its own `.container` 1200px-max centring inside each
+   section.
+
+   Scoped by html.landing-page body (set early by docs/javascripts/landing.js)
+   so docs pages are untouched.
+   ════════════════════════════════════════════════════════════════ */
+/* Restore browser-default font size on landing — Material sets
+   html { font-size: 20px } and body { font-size: 10px } so every
+   `rem` value the marketing CSS uses (designed against 16px root)
+   blows up by 1.25×, breaking the hero typography. */
+html.landing-page { font-size: 16px; }
+html.landing-page body { font-size: 1rem; line-height: 1.6; }
+
+html.landing-page body .md-container,
+html.landing-page body .md-main,
+html.landing-page body .md-main__inner {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: block;
+}
+html.landing-page body .md-content,
+html.landing-page body .md-content__inner {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+html.landing-page body .md-content__inner::before { display: none; }
+html.landing-page body .md-sidebar,
+html.landing-page body .md-main__inner > .md-sidebar { display: none; }
+/* The landing has its own footer block; suppress Material's. */
+html.landing-page body > .md-footer,
+html.landing-page body .md-footer { display: none; }
+/* Re-show ONLY the landing's <footer class="landing-footer">. */
+html.landing-page body .footer.landing-footer { display: block; }
+
+/* ════════════════════════════════════════════════════════════════
+   Pill-nav styles intentionally NOT duplicated here.
+
+   The floating pill is rendered only on the landing page
+   (overrides/partials/header.html switches based on page.url).
+   `.nav`, `.nav-link-demo`, `.github-widget`, `.nav-toggle`,
+   `.nav-links a`, and the mobile breakpoint for them all live in
+   docs/assets/landing.css — a verbatim copy of website/style.css —
+   which is included only by overrides/home.html.
+
+   Previously this file shadowed those rules with subtly different
+   values (amber-gradient Live Demo, padded GitHub widget) which
+   diverged from website/index.html.  Keep this file scoped to docs
+   chrome only.
+   ════════════════════════════════════════════════════════════════ */
+
+/* Search results dropdown — restyled panel chrome for docs pages
+   (search lives in the standard Material header on docs). */
+[data-md-color-scheme="slate"] .md-search__output {
+  background: var(--bg-section);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+[data-md-color-scheme="slate"] .md-search-result__meta {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+}
+[data-md-color-scheme="slate"] .md-search-result__item {
+  border-color: var(--border);
+}
+[data-md-color-scheme="slate"] .md-search-result__link:focus,
+[data-md-color-scheme="slate"] .md-search-result__link:hover {
+  background: rgba(61,127,208, 0.06);
+}
+
+/* GitHub widget, .nav-toggle, mobile breakpoint:
+   intentionally removed.  These styles live in landing.css (verbatim
+   website/style.css) and are loaded only when the pill nav is rendered
+   (the landing page).  Keeping them here was shadowing the original
+   marketing values. */
+
+/* 2026 documentation shell — the same sharp, technical visual language as home. */
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #080b10;
+  --md-default-bg-color--light: #0c1118;
+  --md-default-bg-color--lighter: #111923;
+  --md-default-bg-color--lightest: #17212c;
+  --md-code-bg-color: #0b1017;
+}
+
+[data-md-color-scheme="slate"] body {
+  background-color: #080b10;
+  background-image:
+    linear-gradient(rgba(255,255,255,.014) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.014) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+.md-header {
+  height: 70px;
+  background: rgba(8, 11, 16, .94);
+  border-bottom: 1px solid rgba(255,255,255,.09);
+  box-shadow: none;
+  backdrop-filter: blur(16px);
+}
+.md-header__inner { height: 70px; max-width: 1240px; }
+.md-header .md-logo img,
+.md-header .md-logo svg { height: 40px; max-height: 40px; }
+.md-search__form { border: 1px solid rgba(255,255,255,.08); border-radius: 0; background: #0b1017; }
+.md-search__input { border-radius: 0; }
+
+.md-main__inner { max-width: 1240px; padding-top: 2.6rem; }
+.md-content__inner { max-width: 780px; }
+.md-sidebar { color: #9aa7b3; }
+.md-sidebar__scrollwrap { scrollbar-width: thin; }
+.md-nav__title { color: #7f8f9d; letter-spacing: .1em; }
+.md-nav__link { line-height: 1.35; }
+.md-nav__link:hover { color: #7fb2ee; }
+.md-nav__link--active {
+  color: #7fb2ee;
+  padding-left: .65rem;
+  border-left: 2px solid #3d7fd0;
+}
+
+.md-typeset:not(.md-search-result__article) h1 {
+  margin-bottom: 2.2rem;
+  color: #f8fafc;
+  font-size: clamp(2.8rem, 5vw, 4.6rem);
+  line-height: .96;
+  letter-spacing: -.025em;
+}
+.md-typeset:not(.md-search-result__article) h2 {
+  margin-top: 3.4rem;
+  padding-bottom: .55rem;
+  border-bottom-color: rgba(61,127,208,.22);
+  font-size: 2rem;
+}
+.md-typeset:not(.md-search-result__article) h3 { color: #7fb2ee; }
+.md-typeset:not(.md-search-result__article) p,
+.md-typeset:not(.md-search-result__article) li { line-height: 1.7; }
+
+.md-typeset:not(.md-search-result__article) .md-button {
+  min-height: 48px;
+  padding: 12px 22px;
+  border-radius: 0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .72rem;
+}
+.md-typeset:not(.md-search-result__article) .md-button--primary {
+  color: #171109;
+  border: 1px solid #3d7fd0;
+  background: #3d7fd0;
+  box-shadow: 0 12px 36px rgba(61,127,208,.16);
+}
+.md-typeset:not(.md-search-result__article) .md-button--primary:hover {
+  color: #171109;
+  background: #7fb2ee;
+  box-shadow: 0 16px 44px rgba(61,127,208,.22);
+}
+.md-typeset:not(.md-search-result__article) code { border-radius: 0; }
+.md-typeset:not(.md-search-result__article) pre > code,
+.md-typeset:not(.md-search-result__article) .highlight,
+.md-typeset:not(.md-search-result__article) table:not([class]),
+.md-typeset:not(.md-search-result__article) .admonition,
+.md-typeset:not(.md-search-result__article) details { border-radius: 0; }
+.md-typeset:not(.md-search-result__article) pre > code { border-color: rgba(255,255,255,.1); }
+.md-typeset:not(.md-search-result__article) table:not([class]) { border-color: rgba(255,255,255,.1); }
+.md-footer { border-top-color: rgba(255,255,255,.1); }
+
+[data-md-color-scheme="slate"] .md-search__output { border-radius: 0; }
+
+@media screen and (max-width: 76.234375em) {
+  .md-main__inner { padding-inline: 1rem; }
+}
+
+/* Unified site navigation for documentation pages. */
+.md-header {
+  height: 76px;
+  background: rgba(8,11,16,.96);
+  border-bottom: 1px solid rgba(255,255,255,.11);
+}
+.md-header__inner {
+  width: min(calc(100% - 80px), 1380px);
+  max-width: 1380px;
+  height: 76px;
+  margin-inline: auto;
+  padding: 0;
+}
+.md-header .md-logo img,
+.md-header .md-logo svg {
+  width: 128px;
+  height: auto;
+  max-height: 44px;
+}
+.docs-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.docs-nav-links a {
+  padding: 10px 15px;
+  color: #b5c0ca;
+  font-family: 'Inter', 'Inter Fallback', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  transition: color .2s, background .2s;
+}
+.docs-nav-links a:hover,
+.docs-nav-links a.active {
+  color: #f8fafc;
+  background: rgba(255,255,255,.05);
+}
+.docs-nav-cloud { display: inline-flex; align-items: center; gap: 7px; }
+.docs-nav-cloud i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3d7fd0;
+  box-shadow: 0 0 12px #3d7fd0;
+}
+.md-header__spacer { flex: 1 1 26px; }
+.md-search { margin-left: 10px; }
+.md-search__form { width: 184px; }
+.docs-nav-github {
+  min-width: 64px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-left: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255,255,255,.2);
+  color: #f8fafc;
+  font: 600 12px 'JetBrains Mono', monospace;
+  text-decoration: none;
+}
+.docs-nav-github:hover { border-color: #3d7fd0; background: rgba(61,127,208,.07); }
+.docs-nav-github svg { width: 17px; height: 17px; fill: currentColor; }
+
+/* Docs typography follows the same editorial hierarchy as the home sections. */
+.md-typeset:not(.md-search-result__article) h1,
+.md-typeset:not(.md-search-result__article) h2,
+.md-typeset:not(.md-search-result__article) h3,
+.md-typeset:not(.md-search-result__article) h4 {
+  font-family: 'Oswald', 'Oswald Fallback', sans-serif;
+  text-transform: uppercase;
+}
+.md-typeset:not(.md-search-result__article) h1 { letter-spacing: -.035em; }
+.md-typeset:not(.md-search-result__article) h2 { letter-spacing: -.02em; }
+.md-nav__title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .62rem;
+  letter-spacing: .11em;
+}
+.md-nav__link { font-family: 'Inter', 'Inter Fallback', sans-serif; }
+
+@media screen and (max-width: 76.234375em) {
+  .md-header,
+  .md-header__inner { height: 70px; }
+  .md-header__inner { width: calc(100% - 32px); }
+  .docs-nav-links,
+  .docs-nav-github { display: none; }
+  .md-header__spacer { flex: 1; }
+  .md-search { margin-left: 0; }
+}
+
+/* Editorial docs shell — the documentation is a technical section of the
+   marketing site, not a separate Material-themed product. */
+html:not(.landing-page) .md-main {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 76% 8%, rgba(61,127,208,.07), transparent 28%),
+    linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px),
+    #080b10;
+  background-size: auto, 72px 72px, 72px 72px, auto;
+}
+html:not(.landing-page) .md-main::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto 38%;
+  height: 760px;
+  background: url('rayforce-engine-hero.webp') top right / cover no-repeat;
+  opacity: .075;
+  filter: saturate(.8);
+  mask-image: linear-gradient(to bottom, #000, transparent 82%);
+  pointer-events: none;
+}
+html:not(.landing-page) .md-main__inner {
+  width: min(calc(100% - 80px), 1380px);
+  max-width: 1380px;
+  margin-inline: auto;
+  padding-top: 64px;
+  padding-bottom: 100px;
+}
+html:not(.landing-page) .md-content {
+  position: relative;
+  min-width: 0;
+  padding-inline: clamp(38px, 4vw, 68px);
+  border-inline: 1px solid rgba(255,255,255,.08);
+  background: rgba(8,11,16,.6);
+  backdrop-filter: blur(2px);
+}
+html:not(.landing-page) .md-content__inner {
+  max-width: 860px;
+  margin-inline: auto;
+  padding-top: 0;
+  padding-bottom: 5rem;
+}
+html:not(.landing-page) .md-content__inner::before { display: none; }
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 {
+  margin: 0 0 36px;
+  color: #f8fafc;
+  font-size: clamp(3.6rem, 5vw, 5.8rem);
+  line-height: .9;
+  letter-spacing: -.045em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1::before {
+  content: 'RAYFORCE-PY / DOCUMENTATION';
+  display: block;
+  margin-bottom: 26px;
+  padding-left: 46px;
+  background: linear-gradient(#3d7fd0,#3d7fd0) left center / 32px 1px no-repeat;
+  color: #7fb2ee;
+  font: 600 10px/1.2 'JetBrains Mono', monospace;
+  letter-spacing: .13em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 + p {
+  color: #c1cad3;
+  font-size: 1.02rem;
+  line-height: 1.75;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h2 {
+  margin-top: 4.2rem;
+  padding-bottom: .7rem;
+  border-bottom: 1px solid rgba(61,127,208,.24);
+  font-size: clamp(2.25rem, 3.2vw, 3.5rem);
+  line-height: 1;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h3 {
+  margin-top: 2.5rem;
+  font-size: 1.6rem;
+  letter-spacing: -.01em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) p,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) li { color: #aab5bf; }
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) strong { color: #edf2f6; }
+html:not(.landing-page) .md-sidebar {
+  color: #8f9daa;
+}
+html:not(.landing-page) .md-sidebar__inner {
+  padding: 18px 18px 24px;
+  border-top: 2px solid rgba(61,127,208,.72);
+  border-right: 1px solid rgba(255,255,255,.08);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  border-left: 1px solid rgba(255,255,255,.08);
+  background: rgba(11,16,23,.78);
+}
+html:not(.landing-page) .md-sidebar--secondary .md-sidebar__inner {
+  border-top-color: rgba(94,234,212,.55);
+}
+html:not(.landing-page) .md-nav__title {
+  margin-bottom: 12px;
+  color: #3d7fd0;
+}
+html:not(.landing-page) .md-sidebar--secondary .md-nav__title { color: #5eead4; }
+html:not(.landing-page) .md-nav__link {
+  padding-block: 3px;
+  font-size: .76rem;
+}
+html:not(.landing-page) .md-nav__link--active {
+  padding-left: 10px;
+  border-left: 2px solid #3d7fd0;
+  color: #7fb2ee;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) pre > code,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) table:not([class]),
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) .admonition,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) details {
+  border-color: rgba(255,255,255,.12);
+  background-color: rgba(11,16,23,.88);
+}
+html:not(.landing-page) .md-footer {
+  background: #06090d;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+@media screen and (max-width: 76.234375em) {
+  html:not(.landing-page) .md-main__inner {
+    width: calc(100% - 32px);
+    padding-top: 42px;
+  }
+  html:not(.landing-page) .md-content {
+    padding-inline: clamp(18px, 5vw, 48px);
+    border-inline: 0;
+  }
+  html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 { font-size: clamp(3rem, 12vw, 4.6rem); }
+}
+
+@media screen and (max-width: 30em) {
+  html:not(.landing-page) .md-typeset:not(.md-search-result__article) .md-button {
+    display: table;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 10px;
+  }
+}
+
+/* Documentation surface v2 — use the marketing site's actual composition,
+   not Material's scaled three-panel application shell. */
+html:not(.landing-page) { font-size: 16px; }
+html:not(.landing-page) body {
+  font-size: 1rem;
+  line-height: 1.5;
+  background: #080b10;
+}
+
+/* Exact marketing navigation, with docs-only search kept as an icon overlay. */
+html:not(.landing-page) .docs-site-nav {
+  position: fixed;
+  z-index: 1000;
+  top: var(--rf-banner-h, 0px);
+  left: 0;
+  width: 100%;
+  height: 76px;
+  color: #f8fafc;
+  background: rgba(8,11,16,.82);
+  border-bottom: 1px solid rgba(255,255,255,.11);
+  box-shadow: none;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: background .25s, border-color .25s;
+}
+html:not(.landing-page) .docs-site-nav.nav-scrolled {
+  background: rgba(8,11,16,.97);
+  border-color: rgba(61,127,208,.24);
+}
+html:not(.landing-page) .docs-site-nav .nav-inner {
+  width: min(calc(100% - 80px), 1380px);
+  max-width: 1380px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  margin-inline: auto;
+  padding: 0;
+}
+html:not(.landing-page) .docs-site-nav .nav-brand {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin: 0 auto 0 0;
+  padding: 0;
+}
+html:not(.landing-page) .docs-site-nav .nav-brand img,
+html:not(.landing-page) .docs-site-nav .nav-brand svg {
+  display: block;
+  width: 128px;
+  height: auto;
+  max-height: 44px;
+}
+html:not(.landing-page) .docs-site-nav .nav-links {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+html:not(.landing-page) .docs-site-nav .nav-links > a {
+  padding: 10px 15px;
+  color: #b5c0ca;
+  font: 600 .88rem/1 Inter, 'Inter Fallback', sans-serif;
+  text-decoration: none;
+  transition: color .2s, background .2s;
+}
+html:not(.landing-page) .docs-site-nav .nav-links > a:hover,
+html:not(.landing-page) .docs-site-nav .nav-links > a.active {
+  color: #f8fafc;
+  background: rgba(255,255,255,.05);
+}
+html:not(.landing-page) .docs-site-nav .nav-cloud {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+html:not(.landing-page) .docs-site-nav .nav-cloud i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3d7fd0;
+  box-shadow: 0 0 12px #3d7fd0;
+}
+html:not(.landing-page) .docs-site-nav .nav-playground {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #7fb2ee;
+}
+html:not(.landing-page) .docs-site-nav .nav-playground svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+html:not(.landing-page) .docs-site-nav .nav-github {
+  width: 90px;
+  min-width: 64px;
+  flex: 0 0 90px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-left: 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255,255,255,.2);
+  color: #f8fafc;
+  font: 600 .76rem/1 'JetBrains Mono', monospace;
+}
+html:not(.landing-page) .docs-site-nav .nav-github:hover {
+  border-color: #3d7fd0;
+  background: rgba(61,127,208,.07);
+}
+html:not(.landing-page) .docs-site-nav .nav-github svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+html:not(.landing-page) .docs-site-nav .nav-toggle { display: none; }
+html:not(.landing-page) .docs-search-trigger {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 10px;
+  border: 1px solid rgba(255,255,255,.2);
+  color: #b5c0ca;
+  cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s;
+}
+html:not(.landing-page) .docs-search-trigger:hover {
+  color: #f8fafc;
+  border-color: #3d7fd0;
+  background: rgba(61,127,208,.07);
+}
+html:not(.landing-page) .docs-search-trigger > span,
+html:not(.landing-page) .docs-browse-trigger { display: none; }
+html:not(.landing-page) .docs-site-nav .md-search {
+  flex: 0 0 0;
+  width: 0;
+  margin: 0;
+}
+html:not(.landing-page) .docs-site-nav .md-search__inner {
+  width: 0;
+  overflow: hidden;
+}
+/* Results are absolutely positioned below the form on desktop. Keep the
+   closed search collapsed, but allow its results panel to extend when open. */
+html:not(.landing-page) [data-md-toggle="search"]:checked ~ .docs-site-nav .md-search__inner {
+  overflow: visible;
+}
+html:not(.landing-page) .docs-site-nav .md-search__form { width: 100%; }
+@media screen and (max-width: 59.984375em) {
+  /* A filtered ancestor makes the fixed mobile search panel relative to
+     the 70px header instead of the viewport, clipping nearly all results. */
+  html:not(.landing-page) [data-md-toggle="search"]:checked ~ .docs-site-nav {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Full-bleed technical canvas: navigation + article, with the third Material
+   column removed. Empty space is intentional and carries the engine artwork. */
+html:not(.landing-page) .md-container { padding-top: 76px; }
+html:not(.landing-page) .md-main {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100svh - 76px);
+  overflow: clip;
+  background:
+    radial-gradient(circle at 78% 10%, rgba(61,127,208,.07), transparent 29%),
+    linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px),
+    #080b10;
+  background-size: auto, 76px 76px, 76px 76px, auto;
+}
+html:not(.landing-page) .md-main::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: 58%;
+  height: 720px;
+  background: url('rayforce-engine-hero.webp') top right / cover no-repeat;
+  opacity: .11;
+  filter: saturate(.8);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 70%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 25%, #000 70%, transparent);
+  pointer-events: none;
+}
+html:not(.landing-page) .md-main__inner {
+  width: min(calc(100% - 80px), 1380px);
+  max-width: 1380px;
+  min-height: calc(100svh - 110px);
+  display: grid;
+  grid-template-columns: 240px minmax(0, 850px) minmax(80px, 1fr);
+  column-gap: clamp(42px, 5vw, 76px);
+  align-items: start;
+  margin: 0 auto;
+  padding: 72px 0 120px;
+}
+html:not(.landing-page) .md-sidebar--primary {
+  grid-column: 1;
+  width: auto;
+}
+html:not(.landing-page) .md-sidebar--secondary { display: none; }
+html:not(.landing-page) .md-content {
+  grid-column: 2;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+html:not(.landing-page) .md-content__inner {
+  max-width: none;
+  margin: 0;
+  padding: 0 0 5rem;
+}
+html:not(.landing-page) .md-content__inner::before { display: none; }
+
+/* Navigation is a quiet index rail, not a boxed dashboard panel. */
+html:not(.landing-page) .md-sidebar--primary .md-sidebar__inner {
+  padding: 24px 30px 30px 0;
+  border: 0;
+  border-top: 1px solid rgba(61,127,208,.55);
+  border-right: 1px solid rgba(255,255,255,.11);
+  background: transparent;
+}
+html:not(.landing-page) .md-nav__title {
+  margin: 0 0 18px;
+  padding: 0;
+  color: #3d7fd0;
+  font: 600 .64rem/1.3 'JetBrains Mono', monospace;
+  letter-spacing: .13em;
+}
+html:not(.landing-page) .md-nav__link {
+  padding-block: 4px;
+  color: #8997a4;
+  font: 500 .8rem/1.4 Inter, 'Inter Fallback', sans-serif;
+}
+html:not(.landing-page) .md-nav__link:hover { color: #f8fafc; }
+html:not(.landing-page) .md-nav__link--active {
+  padding-left: 11px;
+  border-left: 2px solid #3d7fd0;
+  color: #7fb2ee;
+  font-weight: 600;
+}
+
+/* Same editorial scale as the main site's copy—not Material's wide-screen
+   root scaling and not a second marketing hero inside the docs. */
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) {
+  color: #a9b4bf;
+  font-size: 1rem;
+  line-height: 1.72;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h2,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h3,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h4 {
+  color: #f8fafc;
+  font-family: Oswald, 'Oswald Fallback', sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 {
+  max-width: 800px;
+  margin: 0 0 30px;
+  font-size: clamp(3.25rem, 4.2vw, 4.5rem);
+  line-height: .94;
+  letter-spacing: -.04em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1::before {
+  content: 'RAYFORCE-PY / DOCUMENTATION';
+  display: block;
+  margin-bottom: 24px;
+  padding-left: 46px;
+  background: linear-gradient(#3d7fd0,#3d7fd0) left center / 32px 1px no-repeat;
+  color: #7fb2ee;
+  font: 600 .62rem/1.2 'JetBrains Mono', monospace;
+  letter-spacing: .13em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 + p {
+  max-width: 760px;
+  color: #c1cad3;
+  font-size: 1.12rem;
+  line-height: 1.7;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h2 {
+  margin-top: 4rem;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid rgba(61,127,208,.24);
+  font-size: clamp(2.15rem, 3vw, 3rem);
+  line-height: 1;
+  letter-spacing: -.025em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) h3 {
+  margin-top: 2.6rem;
+  color: #7fb2ee;
+  font-size: 1.55rem;
+  line-height: 1.2;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) p,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) li { color: #a9b4bf; }
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) strong { color: #edf2f6; }
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) hr {
+  margin: 30px 0;
+  border-color: rgba(255,255,255,.12);
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) .md-button {
+  min-height: 50px;
+  margin-right: 8px;
+  padding: 13px 22px;
+  border-radius: 0;
+  font: 600 .76rem/1 'JetBrains Mono', monospace;
+  letter-spacing: .03em;
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) .md-button--primary {
+  color: #15100a;
+  border: 1px solid #3d7fd0;
+  background: #3d7fd0;
+  box-shadow: 0 10px 40px rgba(61,127,208,.16);
+}
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) pre > code,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) table:not([class]),
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) .admonition,
+html:not(.landing-page) .md-typeset:not(.md-search-result__article) details {
+  border-radius: 0;
+  border-color: rgba(255,255,255,.12);
+  background-color: rgba(11,16,23,.88);
+}
+html:not(.landing-page) .md-footer {
+  background: #06090d;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+@media screen and (max-width: 76.234375em) {
+  html:not(.landing-page) .md-main__inner {
+    width: min(calc(100% - 48px), 920px);
+    display: block;
+    padding: 58px 0 100px;
+  }
+  html:not(.landing-page) .md-content { width: 100%; }
+  html:not(.landing-page) .md-sidebar--primary {
+    left: 0;
+    width: 100vw;
+    max-width: 100vw;
+    transform: translateX(-100%);
+  }
+  html:not(.landing-page) #__drawer:checked ~ .md-container .md-sidebar--primary {
+    transform: translateX(0);
+  }
+  html:not(.landing-page) .md-sidebar--primary .md-sidebar__scrollwrap {
+    background: #080b10;
+  }
+  html:not(.landing-page) .md-sidebar--primary .md-nav--primary {
+    width: min(calc(100% - 32px), 520px);
+    margin-inline: auto;
+  }
+  html:not(.landing-page) .md-sidebar--primary .md-sidebar__inner {
+    padding: 1.2rem;
+    border: 0;
+    background: #0b1017;
+  }
+}
+
+@media screen and (max-width: 76.234375em) {
+  html:not(.landing-page) .docs-site-nav { height: 70px; }
+  html:not(.landing-page) .docs-site-nav .nav-inner { width: calc(100% - 32px); }
+  html:not(.landing-page) .docs-site-nav .nav-brand img,
+  html:not(.landing-page) .docs-site-nav .nav-brand svg { width: 116px; }
+  html:not(.landing-page) .docs-site-nav .nav-toggle {
+    width: 42px;
+    height: 42px;
+    display: block;
+    padding: 10px;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+  html:not(.landing-page) .docs-site-nav .nav-toggle span {
+    display: block;
+    width: 21px;
+    height: 1px;
+    margin: 5px auto;
+    background: currentColor;
+    transition: .2s;
+  }
+  html:not(.landing-page) .docs-site-nav .nav-toggle.open span:first-child { transform: translateY(6px) rotate(45deg); }
+  html:not(.landing-page) .docs-site-nav .nav-toggle.open span:nth-child(2) { opacity: 0; }
+  html:not(.landing-page) .docs-site-nav .nav-toggle.open span:last-child { transform: translateY(-6px) rotate(-45deg); }
+  html:not(.landing-page) .docs-site-nav .nav-links {
+    display: none;
+    position: fixed;
+    z-index: 1;
+    top: calc(var(--rf-banner-h, 0px) + 70px);
+    right: 0;
+    left: 0;
+    height: calc(100svh - var(--rf-banner-h, 0px) - 70px);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: clamp(28px, 8vw, 72px);
+    overflow: auto;
+    background: rgba(8,11,16,.99);
+    border-top: 1px solid rgba(255,255,255,.11);
+  }
+  html:not(.landing-page) .docs-site-nav .nav-links.open { display: flex; }
+  html:not(.landing-page) .docs-site-nav .nav-links > a,
+  html:not(.landing-page) .docs-search-trigger,
+  html:not(.landing-page) .docs-browse-trigger {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    margin: 0;
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid rgba(255,255,255,.11);
+    background: none;
+    color: #a8b3bd;
+    font: 600 clamp(1.8rem, 7vw, 3.3rem)/1 Oswald, 'Oswald Fallback', sans-serif;
+    letter-spacing: -.02em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  html:not(.landing-page) .docs-site-nav .nav-links > a:hover,
+  html:not(.landing-page) .docs-site-nav .nav-links > a.active,
+  html:not(.landing-page) .docs-search-trigger:hover,
+  html:not(.landing-page) .docs-browse-trigger:hover {
+    color: #7fb2ee;
+    background: none;
+  }
+  html:not(.landing-page) .docs-search-trigger > span { display: inline; }
+  html:not(.landing-page) .docs-search-trigger svg { width: 24px; height: 24px; }
+  html:not(.landing-page) .docs-site-nav .nav-github {
+    width: 100%;
+    flex: 0 0 auto;
+    margin-top: 12px;
+    border-bottom: 0;
+  }
+  html:not(.landing-page) .docs-site-nav .nav-github svg { width: 24px; height: 24px; }
+  html:not(.landing-page) .md-container { padding-top: 70px; }
+  html:not(.landing-page) .md-main { min-height: calc(100svh - 70px); }
+  html:not(.landing-page) .md-main::before { width: 100%; opacity: .07; }
+  html:not(.landing-page) .md-sidebar--primary {
+    top: calc(var(--rf-banner-h, 0px) + 70px);
+    height: calc(100svh - var(--rf-banner-h, 0px) - 70px);
+  }
+}
+
+@media screen and (max-width: 600px) {
+  html:not(.landing-page) .md-main__inner {
+    width: calc(100% - 32px);
+    padding: 44px 0 80px;
+  }
+  html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 {
+    font-size: clamp(2.8rem, 14vw, 4rem);
+  }
+  html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1::before {
+    margin-bottom: 20px;
+    padding-left: 34px;
+    background-size: 22px 1px;
+    font-size: .56rem;
+  }
+  html:not(.landing-page) .md-typeset:not(.md-search-result__article) h1 + p { font-size: 1rem; }
+  html:not(.landing-page) .md-typeset:not(.md-search-result__article) .md-button {
+    display: table;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 10px;
+  }
+}
