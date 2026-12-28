@@ -2,7 +2,7 @@
 
 All notable changes to Rayforce-Py are documented in this file.
 
-## **Unreleased**
+## **`3.0.0`** - 2026-12-28
 
 ### Improvements
 

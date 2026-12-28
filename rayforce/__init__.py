@@ -19,7 +19,7 @@ if hasattr(os, "register_at_fork"):
     # fork_child makes its error say so.
     os.register_at_fork(before=_rayforce_c.pool_stop, after_in_child=_rayforce_c.fork_child)
 
-version = "2.4.0"
+version = "3.0.0"
 
 if sys.platform == "linux" or sys.platform == "darwin":
     lib_name = "_rayforce_c.so"
